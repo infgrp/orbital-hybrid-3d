@@ -6,7 +6,7 @@ const INFO = {
   bohr: H`<b>보어 궤도</b> — 수소의 가장 안쪽 궤도, 반지름 $a_0 = 0.529$ Å. 보어 모형은 수소의 선 스펙트럼을 맞혔지만 전자가 왜 그 궤도에만 있는지는 설명하지 못했다.`,
   b90: H`<b>90% 경계면</b> — 이 공 안에서 전자를 발견할 확률이 90%이다. 1s 오비탈은 반지름 약 $2.6\,a_0 = 1.4$ Å.`,
   shell: H`<b>반지름 $a_0$ 인 껍질</b> — 노란 점은 핵에서 거리가 $a_0$ 근처인 점이다. 같은 두께의 껍질 가운데 이 껍질에 점이 가장 많다.`,
-  slice: H`<b>자른 면의 확률 밀도</b> — 밝을수록 전자를 발견할 확률이 크다. 색은 파동 함수의 부호, 어두운 고리는 마디($\psi = 0$)이다.`,
+  slice: H`<b>자른 면의 밝기</b> — 핵에서 거리 $r$ 인 곳에서 전자를 발견할 확률($r^2|\psi|^2$, 오른쪽 지름 방향 분포와 같은 양)이 클수록 밝다. 색은 파동 함수의 부호, 어두운 고리는 마디($\psi = 0$)이다.`,
   hatom: H`<b>수소 원자핵</b> — 실제 원자핵은 훨씬 작다. 결합 길이를 보이려고 공으로 그렸다.`,
   catom: H`<b>탄소 원자핵</b> — 1s 전자 2개는 원자핵에 아주 가까이 있어 그리지 않았다. 결합에 쓰이는 것은 바깥 2s·2p 전자 4개(원자가 전자)이다.`,
   fatom: H`<b>플루오린 원자핵</b> — 플루오린은 전기 음성도가 가장 큰 원소(4.0)이다.`,
@@ -49,9 +49,9 @@ const TABS = {
         ${fact("이 탭의 점은 어떻게 찍었나", "1s 오비탈의 확률 분포를 그대로 따르도록 컴퓨터로 위치 30,000개를 뽑았다. 거리 r 은 확률 4r²e^(−2r) 을 따르고 방향은 고르다.")}
       </section>
       ${selCard}` },
-  spd: { name: "② s·p·d 오비탈", unit: "s", build: buildSpd, update: updSpd, dur: 44, stages: ST_2, cam: CAM_2[0], onStage: (i) => { if (!NS.sel) camTo(...CAM_2[i]); }, graph: graphSpd, bind: bindSpd,
+  spd: { name: "② s·p·d 오비탈", unit: "s", build: buildSpd, update: updSpd, dur: 44, stages: ST_2, cam: CAM_2[0], onStage: (i) => { if (!NS.sel) { const c = CAM_2[i]; camTo(c[0], fitR(c[1], i === 1 ? 1.2 : 1.6), c[2], c[3]); } }, graph: graphSpd, bind: bindSpd,
     ui: (t, i) => hlRows("qtab", NS.sel ? -1 : i, (s) => s),
-    meter: (t) => { const [n, k] = NS.sel || MAIN2[stageIdx(t)], l = LK[k]; return [otxt(n, k), `마디 ${n - 1}개 (구형 ${n - l - 1} · 면 ${l})`]; },
+    meter: (t) => { if (!NS.sel && stageIdx(t) === 4) return ["n = 3", "오비탈 9개 · 전자 18개"]; const [n, k] = NS.sel || MAIN2[stageIdx(t)], l = LK[k]; return [otxt(n, k), `마디 ${n - 1}개 (구형 ${n - l - 1} · 면 ${l})`]; },
     panel: () => `<section class="card"><h2>s·p·d 오비탈</h2>
       <p>오비탈은 세 양자수로 정해진다. <b>주양자수</b> $n$ 은 크기와 에너지, <b>방위 양자수</b> $l$ 은 모양, <b>자기 양자수</b> $m_l$ 은 방향을 정한다. 면은 확률 90%의 경계이다.</p>${phaseLg}</section>
       <section class="card"><h3>오비탈 고르기</h3>
@@ -66,7 +66,7 @@ const TABS = {
         <tr data-s="0"><td>주양자수 $n$</td><td>1, 2, 3, …</td><td>크기, 에너지 (전자 껍질 K, L, M, …)</td></tr>
         <tr data-s="2"><td>방위 양자수 $l$</td><td>0, 1, …, $n-1$</td><td>모양: $l$ = 0 s, 1 p, 2 d, 3 f</td></tr>
         <tr data-s="3"><td>자기 양자수 $m_l$</td><td>$-l, \\dots, 0, \\dots, +l$</td><td>방향 → 오비탈 $2l+1$ 개</td></tr>
-        <tr data-s="4"><td>스핀 양자수 $m_s$</td><td>$+\\tfrac12,\\ -\\tfrac12$</td><td>오비탈 하나에 전자 2개</td></tr></table></section>
+        <tr data-s="4"><td>스핀 자기 양자수 $m_s$</td><td>$+\\tfrac12,\\ -\\tfrac12$</td><td>오비탈 하나에 전자 2개</td></tr></table></section>
       <section class="card"><h3>전자 껍질과 오비탈의 수</h3><table class="cmp pt"><tr><th>껍질</th><th>$n$</th><th>오비탈</th><th>오비탈 수 $n^2$</th><th>최대 전자 수 $2n^2$</th></tr>
         <tr><td>K</td><td>1</td><td>1s</td><td>1</td><td>2</td></tr><tr><td>L</td><td>2</td><td>2s 2p</td><td>1 + 3 = 4</td><td>8</td></tr><tr><td>M</td><td>3</td><td>3s 3p 3d</td><td>1 + 3 + 5 = 9</td><td>18</td></tr><tr><td>N</td><td>4</td><td>4s 4p 4d 4f</td><td>16</td><td>32</td></tr></table></section>
       <section class="card"><h3>관련된 사실</h3>
@@ -81,7 +81,7 @@ const TABS = {
     ui: (t, i) => hlRows("rtab", NE.pick ? -1 : i, (s) => s),
     meter: (t) => { const s = st3(t); return ["홀전자", `${unpaired(boxes(counts(s.Z, s.exc)))}개`]; },
     panel: () => `<section class="card"><h2>전자 배치</h2>
-      <p>전자가 여럿인 원자에서 전자가 오비탈에 들어가는 규칙을 본다. 오른쪽 그림의 칸이 오비탈, 화살표가 전자(스핀 ↑, ↓)이다. 3D 화면은 전자 하나마다 800개의 점으로 찍은 전자 구름이다(크기는 슬레이터 규칙의 유효 핵전하로 계산).</p>${lg([[C.sh[0], "K 껍질 (n=1)"], [C.sh[1], "L (n=2)"], [C.sh[2], "M (n=3)"], [C.sh[3], "N (n=4)"], ["#ffd24a", "방금 들어간 전자"]])}</section>
+      <p>전자가 여럿인 원자에서 전자가 오비탈에 들어가는 규칙을 본다. 오른쪽 그림의 칸이 오비탈, 화살표가 전자(스핀 ↑, ↓)이다. 3D 화면은 전자 하나마다 800개의 점으로 찍은 전자 구름이다(껍질 사이의 크기 비는 슬레이터 규칙의 유효 핵전하로 계산하고, 가장 바깥 껍질이 화면에 맞도록 원소마다 확대·축소했다).</p>${lg([[C.sh[0], "K 껍질 (n=1)"], [C.sh[1], "L (n=2)"], [C.sh[2], "M (n=3)"], [C.sh[3], "N (n=4)"], ["#ffd24a", "방금 들어간 전자"]])}</section>
       <section class="card"><h3>원소 고르기</h3><div class="man el">${EL.map((s, i) => `<button type="button" data-z="${i + 1}">${s}${i === 23 || i === 28 ? "*" : ""}</button>`).join("")}</div><p style="font-size:12px;color:var(--dim)">* 쌓음 원리의 예외</p></section>
       <section class="card"><h3>오비탈의 에너지와 전자</h3><canvas id="graph" class="gr" width="500" height="470"></canvas></section>
       ${stagesCard()}
@@ -102,7 +102,7 @@ const TABS = {
     ui: (t, i) => hlRows("htab", i, (s) => s),
     meter: (t) => ["결합각", ["—", "—", "109.5°", "120°", "180°", t < 50 ? "107°" : "104.5°"][stageIdx(t)]],
     panel: () => `<section class="card"><h2>혼성 오비탈</h2>${ADV}
-      <p>1931년 폴링은 원자가 결합할 때 2s 와 2p 오비탈이 섞여 새 오비탈(<b>혼성 오비탈</b>)을 만든다고 설명했다. 이 탭의 모양은 탄소의 2s·2p 파동 함수를 실제로 더해서 그렸다(로브끼리 덮이지 않도록 확률 약 40% 경계면). 혼성 오비탈은 하나마다 다른 따뜻한 색으로 칠했다(큰 로브는 모두 ψ > 0).</p>${lg([[C.pos, "ψ > 0"], [C.neg, "ψ < 0"], [C.lp, "비공유 전자쌍"], [C.H, "수소"]])}</section>
+      <p>1931년 폴링은 원자가 결합할 때 2s 와 2p 오비탈이 섞여 새 오비탈(<b>혼성 오비탈</b>)을 만든다고 설명했다. 혼성 오비탈은 2s 와 2p 를 섞은 파동 함수의 <b>방향에 따른 크기</b>(각도 부분의 제곱)를 반지름으로 그린 교과서식 방향 그림이다(실제 경계면은 이보다 뭉툭해 로브끼리 많이 겹친다). 혼성 오비탈은 하나마다 다른 따뜻한 색으로 칠했다(큰 로브는 모두 ψ > 0).</p>${lg([[C.pos, "ψ > 0"], [C.neg, "ψ < 0"], [C.lp, "비공유 전자쌍"], [C.H, "수소"]])}</section>
       <section class="card"><h3>에너지 그림</h3><canvas id="graph" class="gr" width="500" height="470"></canvas></section>
       ${stagesCard()}
       <section class="card"><h3>혼성 오비탈의 종류</h3><table class="cmp" id="htab"><tr><th>혼성</th><th>섞인 오비탈</th><th>모양 · 결합각</th><th>예</th></tr>
@@ -122,7 +122,7 @@ const TABS = {
     ui: (t, i) => hlRows("btab", i, (s) => s),
     meter: (t) => ["결합", ["σ 1", "σ 1", "σ 4", "σ 5 + π 1", "σ 3 + π 2", "σ 12 + π 고리"][stageIdx(t)]],
     panel: () => `<section class="card"><h2>σ 결합과 π 결합</h2>${ADV}
-      <p>공유 결합은 두 원자의 오비탈이 <b>겹쳐서</b> 생긴다. 겹치는 방향에 따라 σ 결합과 π 결합으로 나눈다. 면은 두 원자의 오비탈을 더한 파동 함수(결합 오비탈)의 약 70% 경계이다(90% 면보다 안쪽이라 모양이 또렷하다).</p>${lg([[C.pos, "σ: ψ > 0"], [C.neg, "σ: ψ < 0"], ["#ffc94a", "π: ψ > 0"], ["#4fd1c5", "π: ψ < 0"]])}</section>
+      <p>공유 결합은 두 원자의 오비탈이 <b>겹쳐서</b> 생긴다. 겹치는 방향에 따라 σ 결합과 π 결합으로 나눈다. 면은 두 원자의 오비탈을 더한 파동 함수(결합 오비탈)의 50~70% 경계이다(90% 면보다 안쪽이라 모양이 또렷하다).</p>${lg([[C.pos, "σ: ψ > 0"], [C.neg, "σ: ψ < 0"], [PIP, "π: ψ > 0"], [PIN, "π: ψ < 0"]])}</section>
       <section class="card"><h3>그래프</h3><canvas id="graph" class="gr" width="500" height="430"></canvas></section>
       ${stagesCard()}
       <section class="card"><h3>σ 결합과 π 결합</h3><table class="cmp" id="btab"><tr><th></th><th>σ 결합</th><th>π 결합</th></tr>

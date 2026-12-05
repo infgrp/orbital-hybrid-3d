@@ -41,15 +41,16 @@ function st3(t) {
   if (t < 14) { const u = Math.max(0, (t - 0.5) / 1.35); return { Z: Math.min(10, 1 + Math.floor(u)), exc: false, k: Math.min(1, (u % 1) / 0.5) }; }
   if (t < 22) return t < 19 ? { Z: 2, exc: false, k: 1, rej: t >= 16 && t < 19 ? fr(16, 2.5) : -1 } : { Z: 3, exc: false, k: fr(19, 0.6) };
   if (t < 32) { const Z = t < 24 ? 5 : t < 27 ? 6 : t < 30 ? 7 : 8, t0 = [22, 24, 27, 30][Z - 5]; return { Z, exc: false, k: fr(t0, 0.6), hund: Z === 6 && t >= 24.6 }; }
-  if (t < 46) { const u = (t - 32) / 0.7; return { Z: Math.min(30, 11 + Math.floor(u)), exc: false, k: Math.min(1, (u % 1) / 0.6) }; }
+  if (t < 46) { let a = 32; for (let Z = 11; Z <= 30; Z++) { const d = HOLD3[Z] || 0.5; if (t < a + d || Z === 30) return { Z, exc: false, k: fr(a, Math.min(0.4, d * 0.6)) }; a += d; } }
   return { Z: 6, exc: t >= 50, k: t >= 50 ? fr(50, 1.5) : 1, ex2: true };
 }
+const HOLD3 = { 19: 1.1, 20: 1.1, 24: 1.9, 29: 1.9 };   // 칼륨·칼슘·크로뮴·구리는 오래 보여 준다(합 13.6 s)
 const MAXE = 36, PER = 800;
 function buildCfg() {
   sweep(); setGlow(); NE.key = ""; NE.pick = null;
   NE.nuc = ball(0.5, v3(0, 0, 0), emat(C.nuc), INFO.nucleus);
   NE.cl = pts(new Float32Array(MAXE * PER * 3), new Float32Array(MAXE * PER * 4), 0.11, 0.6, true); NE.cl.setN(1);
-  NE.tg = tag("", v3(0, 8.6, 0), "hot");
+  NE.tg = tag("", v3(0, -7.4, 0), "hot");
   tag("원자핵", v3(0, -0.9, 0), "dim");
 }
 function fillCloud(Z, exc, newest) {

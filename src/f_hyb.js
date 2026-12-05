@@ -3,8 +3,6 @@
 const NH = {}, ZC = 3.25, SC4 = 1.45;   // 탄소 2s·2p 의 유효 핵전하(슬레이터 규칙)
 const EXT4 = (l) => (extOf(2, l) * 0.8) / ZC;
 const HY = { sp3: 0.25, sp2: 1 / 3, sp: 0.5 };
-const hkey = (f) => "hy" + f.toFixed(3);
-const hopt = (f, lvl) => ({ terms: hyb(f, [0, 0, 1], ZC), ext: 4.4, N: 60, lvl });
 const ckey = (k) => "c2" + k, copt = (k) => ({ terms: [{ n: 2, k, Z: ZC, neg: k === "s" }], ext: EXT4(LK[k]), N: 56 });
 const bdir = (d) => { const v = v3(d[0], d[2], d[1]); return v.normalize(); };   // 화학 → 화면
 const sph = (th, ph) => [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
@@ -18,51 +16,68 @@ const ST_4 = [
   { n: "sp² 혼성: 평면 삼각형", t0: 28, d: H`2s 와 2p 두 개가 섞이면 <b>sp² 오비탈 3개</b>가 한 평면에서 120° 를 이룬다. 섞이지 않은 2p 오비탈 하나가 평면에 수직으로 남는다. 에텐($\mathrm{C_2H_4}$)의 탄소, $\mathrm{BF_3}$ 의 붕소가 이렇다.` },
   { n: "sp 혼성: 직선", t0: 37, d: H`2s 와 2p 하나가 섞이면 <b>sp 오비탈 2개</b>가 반대 방향(180°)을 향한다. 2p 오비탈 두 개가 서로 수직으로 남는다. 에타인($\mathrm{C_2H_2}$)의 탄소, $\mathrm{BeCl_2}$ 의 베릴륨이 이렇다.` },
   { n: "비공유 전자쌍: NH₃, H₂O", t0: 45, d: H`질소와 산소도 sp³ 혼성 오비탈을 쓴다고 보면, 결합하지 않은 오비탈에는 <b>비공유 전자쌍</b>(보라)이 들어간다. 비공유 전자쌍이 결합을 더 세게 밀어 결합각이 $\mathrm{NH_3}$ 107°, $\mathrm{H_2O}$ 104.5° 로 109.5° 보다 작다.` }];
-const CAM_4 = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0, 0), 16, -Math.PI / 2 - 0.45, 1.2], [v3(0, 0, 0), 14, -Math.PI / 2 - 0.3, 0.55], [v3(0, 0, 0), 15, -Math.PI / 2 - 0.25, 1.3], [v3(0, 0, 0), 15, -Math.PI / 2 - 0.35, 1.25]];
-const MF = 9, HC = ["#ff9a3c", "#ffd24a", "#ff6f61", "#ffc2e0"];   // 혼성 오비탈마다 따뜻한 색 하나씩(모두 ψ > 0 쪽)
-const lkey = (k) => "c2L" + k, lopt = (k) => ({ ...copt(k), ext: 4.4, N: 56, lvl: NH.lvl });   // 남는 p: 같은 |ψ| 값의 면
-function leftP(k, r) { orbNode(lkey(k), lopt(k), SC4, v3(0, 0, 0), { info: INFO.c2p, alpha: 0.32, pc: "#ffc98a", nc: "#8fb8ff" }).parent = r; }
-function hNode(f, d, pc, info, lvl) { const nd = orbNode(hkey(f), hopt(f, lvl), SC4, v3(0, 0, 0), { info, pc, alpha: 0.62 }); nd.rotationQuaternion = upTo(bdir(d), new B.Quaternion()); return nd; }
+const CAM_4 = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0.3, 0), 12.5, -Math.PI / 2 + 0.5, 1.3], [v3(0, 0, 0), 12.5, -Math.PI / 2 - 0.3, 0.6], [v3(0, 0, 0), 12.5, -Math.PI / 2 - 0.25, 1.3], [v3(0, 0, 0), 12.5, -Math.PI / 2 + 0.5, 1.3]];
+const HC = ["#ff9a3c", "#ffd24a", "#ff6f61", "#ffc2e0"];   // 혼성 오비탈마다 따뜻한 색 하나씩(모두 ψ > 0 쪽)
+// 혼성 오비탈의 모양: 파동 함수의 각도 부분 A(θ) = √f·Y₀₀ + √(1−f)·Y₁₀ 의 제곱(방향에 따른 확률)을 반지름으로 그린 면.
+// 실제 |ψ| 경계면은 뭉툭한 돔이라 네 로브가 깊이 겹쳐 한 덩어리로 보인다 — 교과서의 혼성 오비탈 그림이 바로 이 방향 그림이다.
+const PL = 1.8;   // 큰 로브 끝까지의 길이(a₀): 수소(2.06 a₀)가 로브 끝에 닿는다
+function polarShape(a, b, sgn) {   // A(θ) ∝ a + √3·b·cosθ, 축은 +y
+  const q = Math.sqrt(3) * b, mx = Math.max(Math.abs(a + q), Math.abs(a - q)), A = (th) => a + q * Math.cos(th);
+  let t0 = 0, t1 = Math.PI; const th0 = Math.abs(a) < q ? Math.acos(-a / q) : null;   // A = 0 인 원뿔 마디
+  if (sgn > 0) { if (A(0) <= 0) return null; if (th0 !== null) t1 = th0; } else { if (th0 === null) return null; t0 = th0; }
+  const out = []; for (let i = 0; i <= 72; i++) { const th = t0 + ((t1 - t0) * i) / 72, v = Math.max(0, sgn * A(th)), r = PL * (v / mx) ** 2; out.push(new B.Vector3(r * Math.sin(th), r * Math.cos(th), 0)); }
+  out[0].x = 0; out[72].x = 0; return out;
+}
+function pmat(hex, alpha) { const k = hex + alpha; return NH.mats[k] || (NH.mats[k] = lobeMat(hex, alpha, true)); }
+function polarNode(a, b, pc, nc, info, alpha = 1) {
+  const node = new B.TransformNode("pn", scene); node.scaling.setAll(SC4);
+  const mk = (sgn, hex) => { const sh = polarShape(a, b, sgn); if (!sh) return null; const m = B.MeshBuilder.CreateLathe("pl", { shape: sh, tessellation: 48 }, scene); m.material = pmat(hex, alpha); m.parent = node; if (info) m.metadata = { info }; else m.isPickable = false; noGlow(m); return m; };
+  node.pm = mk(1, pc); node.nm = mk(-1, nc); const all = [node.pm, node.nm].filter(Boolean);
+  node.fade = (k) => all.forEach((m) => { m.visibility = k; m.setEnabled(k > 0.01); });
+  return node;
+}
+function leftP(k, r) { const nd = polarNode(0, 1, "#ffc98a", "#8fb8ff", INFO.c2p, 0.45); nd.rotationQuaternion = upTo(bdir(k === "z" ? [0, 0, 1] : [0, 1, 0]), new B.Quaternion()); nd.parent = r; }
+function hNode(f, d, pc, info) { const nd = polarNode(Math.sqrt(f), Math.sqrt(1 - f), pc, C.neg, info); nd.rotationQuaternion = upTo(bdir(d), new B.Quaternion()); return nd; }
 function grp4(fill) { const root = new B.TransformNode("g4", scene); root.setEnabled(false); fill(root); return root; }
 function atomH(d, dist, root, col = C.H) { const p = bdir(d).scale(dist * SC4); const b = ball(0.62, p, M(col, { e: 0.25, s: 0.5 }), INFO.hatom); b.parent = root; return b; }
 function buildHyb() {
   sweep(); setGlow(); for (const k in NH) delete NH[k];
-  NH.lvl = isoGet(hkey(0.25), { ...hopt(0.25), frac: 0.4 }).lvl;   // 로브가 서로 덮이지 않도록 40% 면
+  NH.mats = {};
   NH.c = ball(0.5, v3(0, 0, 0), M(C.Cc, { e: 0.3, s: 0.5 }), INFO.catom);
   // 원래 오비탈: 2s, 2px, 2py, 2pz
   NH.row = grp4((root) => { [["s", -10.5], ["x", -3.5], ["y", 3.5], ["z", 10.5]].forEach(([k, x]) => { const nd = orbNode(ckey(k), copt(k), 1.05, v3(x, 0, 0), { info: k === "s" ? INFO.c2s : INFO.c2p }); nd.parent = root; ball(0.3, v3(x, 0, 0), M(C.Cc, { e: 0.3 })).parent = root; }); });
   NH.rowT = [["s", -10.5], ["x", -3.5], ["y", 3.5], ["z", 10.5]].map(([k, x]) => tag(H`$2${k === "s" ? "s" : "p_" + k}$`, () => (TL.t < 15.6 ? v3(x, -4.6, 0) : null), "val"));
-  NH.mf = []; for (let k = 0; k < MF; k++) { const th = (Math.PI / 3) * (k / (MF - 1)); prefetch("mf" + k, { terms: [{ n: 2, k: "s", neg: true, Z: ZC, c: Math.cos(th) }, { k: "pd", d: [0, 0, 1], Z: ZC, c: Math.sin(th) }], ext: 4.4, N: 56, lvl: NH.lvl }); }
   NH.g = {};
-  [0.25, 1 / 3, 0.5].forEach((f) => prefetch(hkey(f), hopt(f, NH.lvl))); ["x", "y", "z"].forEach((k) => prefetch(ckey(k), copt(k))); ["y", "z"].forEach((k) => prefetch(lkey(k), lopt(k)));
+  ["x", "y", "z"].forEach((k) => prefetch(ckey(k), copt(k)));
   tag("2s + 2p 세 개 → sp³", win(15.5, 21, () => v3(0, 6.4, 0)), "hot");
-  tag("큰 로브", win(16.5, 21, () => v3(1.6, 3.6, 0)), "dim"); tag("작은 로브", win(16.5, 21, () => v3(1.4, -2.6, 0)), "dim");
+  tag("큰 로브 (+)", win(17.5, 21, () => v3(2.4, 2.3, 0)), "dim"); tag("작은 로브 (−)", win(17.5, 21, () => v3(1.8, -1.1, 0)), "dim");
   tag("109.5°", win(22, 28, () => bdir([TETRA[1][0] + TETRA[2][0], TETRA[1][1] + TETRA[2][1], TETRA[1][2] + TETRA[2][2]]).scale(2.2)), "hot");
-  tag("120°", win(29, 37, () => bdir([-0.5, 0.25, 0]).scale(2.6)), "hot"); tag("남은 2p (π 결합에 쓰인다)", win(29, 37, () => v3(0, 5.2, 0)), "val");
-  tag("180°", win(38, 45, () => v3(0, -1.2, 0)), "hot"); tag("남은 2p 두 개", win(38, 45, () => v3(0, 3.7, 0)), "val");
-  tag("비공유 전자쌍", win(45.5, 56, () => v3(0, 4.0, 0)), "val");
+  tag("120°", win(29, 37, () => bdir([-0.5, 0.25, 0]).scale(2.6)), "hot"); tag("남은 2p (π 결합에 쓰인다)", win(29, 37, () => v3(0, 2.9, 0)), "val");
+  tag("180°", win(38, 45, () => v3(0, -1.2, 0)), "hot"); tag("남은 2p 두 개", win(38, 45, () => v3(0, 3.0, 0)), "val");
+  tag("비공유 전자쌍", win(45.5, 56, () => v3(0.4, 3.1, 0)), "val");
   tag("107°", win(46, 50, () => v3(0, -2.9, -1.2)), "hot"); tag("104.5°", win(50.5, 56, () => v3(0, -3.0, 0)), "hot");
-  NH.atomT = tag("", () => v3(0.9, -0.8, 0), "dim");
+  NH.atomT = tag("", () => v3(-3.6, -0.6, 0), "dim");   // 로브·각도 이름과 겹치지 않게 옆에
 }
 function g4(id) {
   if (NH.g[id]) return NH.g[id];
-  const L = NH.lvl, mk = (fill) => (NH.g[id] = grp4(fill));
-  if (id === "sp3") return mk((r) => { TETRA.forEach((d, j) => (hNode(0.25, d, HC[j], INFO.sp3, L).parent = r)); TETRA.forEach((d) => atomH(d, 2.06, r)); });
-  if (id === "sp2") return mk((r) => { [Math.PI / 2, (7 * Math.PI) / 6, (11 * Math.PI) / 6].forEach((p, j) => (hNode(1 / 3, [Math.cos(p), Math.sin(p), 0], HC[j], INFO.sp2, L).parent = r)); leftP("z", r); });
-  if (id === "sp") return mk((r) => { [[1, 0, 0], [-1, 0, 0]].forEach((d, j) => (hNode(0.5, d, HC[j], INFO.sp, L).parent = r)); ["y", "z"].forEach((k) => leftP(k, r)); });
-  if (id === "nh3") return mk((r) => { NH3D.forEach((d, j) => (hNode(0.25, d, j ? HC[j] : C.lp, j ? INFO.sp3 : INFO.lp, L).parent = r)); NH3D.slice(1).forEach((d) => atomH(d, 1.91, r)); });
-  if (id === "h2o") return mk((r) => { H2OD.forEach((d, j) => (hNode(0.25, d, j < 2 ? HC[j] : C.lp, j < 2 ? INFO.sp3 : INFO.lp, L).parent = r)); H2OD.slice(0, 2).forEach((d) => atomH(d, 1.81, r)); });
+  const mk = (fill) => (NH.g[id] = grp4(fill));
+  if (id === "sp3") return mk((r) => { TETRA.forEach((d, j) => (hNode(0.25, d, HC[j], INFO.sp3).parent = r)); TETRA.forEach((d) => atomH(d, 2.06, r)); });
+  if (id === "sp2") return mk((r) => { [Math.PI / 2, (7 * Math.PI) / 6, (11 * Math.PI) / 6].forEach((p, j) => (hNode(1 / 3, [Math.cos(p), Math.sin(p), 0], HC[j], INFO.sp2).parent = r)); leftP("z", r); });
+  if (id === "sp") return mk((r) => { [[1, 0, 0], [-1, 0, 0]].forEach((d, j) => (hNode(0.5, d, HC[j], INFO.sp).parent = r)); ["y", "z"].forEach((k) => leftP(k, r)); });
+  if (id === "nh3") return mk((r) => { NH3D.forEach((d, j) => (hNode(0.25, d, j ? HC[j] : C.lp, j ? INFO.sp3 : INFO.lp).parent = r)); NH3D.slice(1).forEach((d) => atomH(d, 1.91, r)); });
+  if (id === "h2o") return mk((r) => { H2OD.forEach((d, j) => (hNode(0.25, d, j < 2 ? HC[j] : C.lp, j < 2 ? INFO.sp3 : INFO.lp).parent = r)); H2OD.slice(0, 2).forEach((d) => atomH(d, 1.81, r)); });
 }
 function updHyb(t, dt) {
   WT += dt;
   NH.row.setEnabled(t < 16); NH.row.getChildMeshes().forEach((m) => (m.visibility = 1 - smooth(15, 16, t)));
   // 섞이는 모습: 2s → sp³
-  const k = t >= 15 && t < 21 ? Math.round(smooth(15.6, 20, t) * (MF - 1)) : -1;
+  // 섞는 비율: θ = 0 (순수 2s) → θ = 60° (cos²θ = 1/4: sp³). 모양이 이어서 바뀐다
+  const k = t >= 15 && t < 21 ? Math.round(smooth(15.6, 20, t) * 60) : -1;
   if (k !== NH.k) { if (NH.mfNode) NH.mfNode.dispose(); NH.mfNode = null; NH.k = k;
-    if (k >= 0) { const th = (Math.PI / 3) * (k / (MF - 1)); NH.mfNode = orbNode("mf" + k, { terms: [{ n: 2, k: "s", neg: true, Z: ZC, c: Math.cos(th) }, { k: "pd", d: [0, 0, 1], Z: ZC, c: Math.sin(th) }], ext: 4.4, N: 56, lvl: NH.lvl }, SC4, v3(0, 0, 0), { info: INFO.sp3 }); } }
+    if (k >= 0) { const th = (Math.PI / 3) * (k / 60); NH.mfNode = polarNode(Math.cos(th), Math.sin(th), HC[0], C.neg, INFO.sp3); } }
   const id = t < 21 ? null : t < 28 ? "sp3" : t < 37 ? "sp2" : t < 45 ? "sp" : t < 50 ? "nh3" : "h2o";
   if (id !== NH.id) { if (NH.id) g4(NH.id).setEnabled(false); if (id) g4(id).setEnabled(true); NH.id = id;
-    const at = id === "nh3" ? ["#6f8cff", "N 질소"] : id === "h2o" ? ["#ff6a6a", "O 산소"] : [C.Cc, "C 탄소"]; NH.c.material = M(at[0], { e: 0.3, s: 0.5 }); NH.atomT.el.textContent = t < 16 ? "" : at[1]; }
+    const at = id === "nh3" ? ["#6f8cff", "N 질소"] : id === "h2o" ? ["#ff6a6a", "O 산소"] : [C.Cc, "C 탄소"]; NH.c.material = M(at[0], { e: 0.3, s: 0.5 }); NH.atomT.el.textContent = t < 16 ? "" : "가운데: " + at[1]; }
   if (id === "sp3") NH.g.sp3.getChildMeshes().forEach((m) => { if (m.name === "b") m.setEnabled(t > 23); });
   if (id) NH.g[id].rotation.y = 0.12 * Math.sin(WT * 0.4);
 }

@@ -16,7 +16,9 @@ const B5 = {
   bz: { terms: RING.map((at) => ({ n: 2, k: "z", Z: ZC, at })), ext: 6.4, N: 66 },
   pz: { terms: [{ n: 2, k: "z", Z: ZC }], ext: 4.4, N: 56 },
 };
-for (const k in B5) B5[k].frac = 0.68;   // 교과서 그림처럼 날씬한 로브: 68% 면
+const B5F = { ch3: 0.5, ch2: 0.5, ch1: 0.5, cc2: 0.55, cc1: 0.55 };   // σ(C–H, C–C)는 로브가 여럿 모여 있어 더 안쪽 면이라야 하나하나 보인다
+for (const k in B5) B5[k].frac = B5F[k] ?? 0.68;   // 교과서 그림처럼 날씬한 로브: 68% 면
+const PIP = "#ff6fb5", PIN = "#9be15d";   // π 의 두 위상(σ 의 주황·파랑과 구별)
 const ST_5 = [
   { n: "H₂: 1s 와 1s 의 정면 겹침", t0: 0, d: H`수소 원자 두 개가 다가가면 1s 오비탈이 <b>정면으로 겹친다</b>. 두 파동 함수가 더해져 원자핵 사이에 전자가 모이고, 이 전자가 두 원자핵을 함께 끌어당긴다. 결합 축을 따라 겹치는 결합이 <b>시그마(σ) 결합</b>이다.` },
   { n: "HF: 1s 와 2p 의 σ 결합", t0: 10, d: H`플루오린의 2p 오비탈 하나가 수소의 1s 와 축을 따라 겹쳐 σ 결합을 만든다. 같은 부호(주황)끼리 겹친 두 핵 사이가 크게 부푼다. 플루오린은 전기 음성도가 커서 공유 전자쌍이 플루오린 쪽으로 치우친다(극성 공유 결합).` },
@@ -37,24 +39,24 @@ function lay5(i) {
   if (i === 2) return grp5("ch4", (r) => { atomB([0, 0, 0], C.Cc, 0.55, INFO.catom, r); chGroup(0.25, "ch3", [0, 0, 0], TETRA, r); });
   if (i === 3) return grp5("c2h4", (r) => {
     const A = [-1.265, 0, 0], Bc = [1.265, 0, 0];
-    oN("cc2", B5.cc2, [0, 0, 0], null, { info: INFO.sigma, alpha: 0.72 }).parent = r; NB.pi2 = oN("pi2", B5.pi2, [0, 0, 0], null, { info: INFO.pi, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.pi2.parent = r;
+    oN("cc2", B5.cc2, [0, 0, 0], null, { info: INFO.sigma, alpha: 0.72 }).parent = r; NB.pi2 = oN("pi2", B5.pi2, [0, 0, 0], null, { info: INFO.pi, alpha: 0.6, pc: PIP, nc: PIN }); NB.pi2.parent = r;
     atomB(A, C.Cc, 0.55, INFO.catom, r); chGroup(1 / 3, "ch2", A, [[-0.5, 0.866, 0], [-0.5, -0.866, 0]], r);
-    NB.pA = oN("pz", B5.pz, A, null, { info: INFO.c2p, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.pA.parent = r;
+    NB.pA = oN("pz", B5.pz, A, null, { info: INFO.c2p, alpha: 0.6, pc: PIP, nc: PIN }); NB.pA.parent = r;
     const piv = new B.TransformNode("piv", scene); piv.parent = r; piv.position.copyFrom(BP(Bc)); NB.piv = piv;
     const sub = new B.TransformNode("sub", scene); sub.parent = piv; sub.position.copyFrom(BP(Bc).scale(-1));
     atomB(Bc, C.Cc, 0.55, INFO.catom, sub); chGroup(1 / 3, "ch2", Bc, [[0.5, 0.866, 0], [0.5, -0.866, 0]], sub);
-    NB.pB = oN("pz", B5.pz, Bc, null, { info: INFO.c2p, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.pB.parent = sub;
+    NB.pB = oN("pz", B5.pz, Bc, null, { info: INFO.c2p, alpha: 0.6, pc: PIP, nc: PIN }); NB.pB.parent = sub;
   });
   if (i === 4) return grp5("c2h2", (r) => {
     const A = [-1.135, 0, 0], Bc = [1.135, 0, 0];
     oN("cc1", B5.cc1, [0, 0, 0], null, { info: INFO.sigma, alpha: 0.72 }).parent = r;
-    ["piy", "piz"].forEach((k) => (oN(k, B5[k], [0, 0, 0], null, { info: INFO.pi, alpha: 0.55, pc: "#ffc94a", nc: "#4fd1c5" }).parent = r));
+    ["piy", "piz"].forEach((k) => (oN(k, B5[k], [0, 0, 0], null, { info: INFO.pi, alpha: 0.55, pc: PIP, nc: PIN }).parent = r));
     atomB(A, C.Cc, 0.55, INFO.catom, r); atomB(Bc, C.Cc, 0.55, INFO.catom, r); chGroup(0.5, "ch1", A, [[-1, 0, 0]], r, 2.0); chGroup(0.5, "ch1", Bc, [[1, 0, 0]], r, 2.0);
   });
   if (i === 5) return grp5("bz", (r) => {
     RING.forEach((p, j) => { const q = RING[(j + 1) % 6], h = [p[0] * 1.78, p[1] * 1.78, 0]; stick(p, q, r); stick(p, h, r); atomB(p, C.Cc, 0.5, INFO.catom, r); atomB(h, C.H, 0.42, INFO.hatom, r); });
-    NB.bp = RING.map((p) => { const nd = oN("pz", B5.pz, p, null, { info: INFO.c2p, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); nd.parent = r; return nd; });
-    NB.bz = oN("bz", B5.bz, [0, 0, 0], null, { info: INFO.ring, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.bz.parent = r;
+    NB.bp = RING.map((p) => { const nd = oN("pz", B5.pz, p, null, { info: INFO.c2p, alpha: 0.6, pc: PIP, nc: PIN }); nd.parent = r; return nd; });
+    NB.bz = oN("bz", B5.bz, [0, 0, 0], null, { info: INFO.ring, alpha: 0.6, pc: PIP, nc: PIN }); NB.bz.parent = r;
   });
 }
 function buildBond() {
@@ -63,7 +65,7 @@ function buildBond() {
   HD.forEach((d) => prefetch("h2_" + d, h2opt(d, NB.lv))); ["hf", "ch3", "ch2", "cc2", "pi2", "cc1", "piy", "piz", "ch1", "bz"].forEach((k) => prefetch(k, B5[k])); 
   tag("σ 결합: 핵 사이에 전자가 모인다", win(6.5, 10, () => v3(0, 3.6, 0)), "hot");
   tag("F", win(10, 18, () => v3(-0.6, -1.1, 0)), "val"); tag("H", win(10, 18, () => BP([1.73, 0, 0]).add(v3(0.4, -1.0, 0))), "val"); tag("σ 결합", win(11, 18, () => BP([1.0, 0, 0]).add(v3(0, 2.4, 0))), "hot");
-  tag("σ 결합 4개", win(19, 26, () => v3(0, 6.2, 0)), "hot");
+  tag("σ 결합 4개", win(19, 26, () => v3(0, 5.0, 0)), "hot");
   tag("π 결합 (위)", win(26.5, 30.5, () => v3(0, 3.8, 0)), "hot"); tag("σ 결합 (축)", win(26.5, 30.5, () => v3(0, -1.0, -1.4)), "val");
   NB.tw = tag("", () => (TL.t >= 30 && TL.t < 38 ? v3(0, 4.6, 0) : null), "hot");
   tag("π 결합 2개", win(39, 46, () => v3(0, 4.0, 0)), "hot"); tag("σ 결합", win(39, 46, () => v3(0, -0.9, -1.4)), "val");
@@ -95,14 +97,14 @@ function graphBond(t, i) {
     curve(g, (r) => Math.min(250, E(r)), 40, 450, A.X, A.Y, "#7fe7ff", 3.5, 300);
     const r = h2d(t) * 52.9; g.fillStyle = "#fff"; g.beginPath(); g.arc(A.X(r), A.Y(Math.min(250, E(r))), 7, 0, 2 * Math.PI); g.fill();
     g.setLineDash([6, 5]); g.strokeStyle = "#ffd24a"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(A.X(74), T); g.lineTo(A.X(74), Bm); g.stroke(); g.setLineDash([]);
-    g.font = `15px ${F}`; g.fillStyle = "#ffd24a"; g.fillText("결합 길이 74 pm · 결합 에너지 436 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("에너지 (kJ/mol)", L - 52, T - 10); return;
+    g.font = `15px ${F}`; g.fillStyle = "#ffd24a"; g.fillText("결합 길이 74 pm · 결합 에너지 436 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("에너지 (kJ/mol)", R - 130, T + 4); return;
   }
   if (i === 3) {
     g.fillText("C=C 를 비틀 때 드는 에너지", 14, 26);
     const A = axes(g, W, Hh, L, R, T, Bm, 0, 90, 0, 300, [[0, "0°"], [30, "30°"], [60, "60°"], [90, "90°"]], [[0, "0"], [100, "100"], [200, "200"], [300, "300"]], "돌린 각", null);
     curve(g, (x) => 264 * Math.sin((x * Math.PI) / 180) ** 2, 0, 90, A.X, A.Y, "#ffc94a", 3.5, 200);
     const th = (twist(t) * 180) / Math.PI; g.fillStyle = "#fff"; g.beginPath(); g.arc(A.X(th), A.Y(264 * Math.sin((th * Math.PI) / 180) ** 2), 7, 0, 2 * Math.PI); g.fill();
-    g.font = `15px ${F}`; g.fillStyle = "#ffc94a"; g.fillText("π 결합이 끊어지는 데 약 264 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("kJ/mol", L - 52, T - 10); return;
+    g.font = `15px ${F}`; g.fillStyle = "#ffc94a"; g.fillText("π 결합이 끊어지는 데 약 264 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("kJ/mol", L + 10, T + 4); return;
   }
   g.fillText("결합의 길이와 세기", 14, 26); g.font = `14px ${F}`; g.fillStyle = "#9fb0c6"; g.fillText("막대: 결합 에너지(kJ/mol) · 오른쪽: 결합 길이", 14, 50);
   const x0 = 120, xw = 260, rowH = 46;

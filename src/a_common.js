@@ -32,6 +32,10 @@ function ball(d, pos, mat, info, seg = 20) { const m = B.MeshBuilder.CreateSpher
 function box(w, h, d, pos, mat, info) { const m = B.MeshBuilder.CreateBox("bx", { width: w, height: h, depth: d }, scene); m.position.copyFrom(pos); m.material = mat; if (info) m.metadata = { info }; else m.isPickable = false; return m; }
 function cyl(d, h, pos, mat, info, o = {}) { const m = B.MeshBuilder.CreateCylinder("cy", { diameter: d, height: h, tessellation: o.tess ?? 40, diameterTop: o.dt, diameterBottom: o.db }, scene); m.position.copyFrom(pos); m.material = mat; if (o.rx) m.rotation.x = o.rx; if (o.rz) m.rotation.z = o.rz; if (info) m.metadata = { info }; else m.isPickable = false; return m; }
 const noGlow = (m) => { if (glow) glow.addExcludedMesh(m); return m; };
+// 화면이 좁으면(가로/세로 비가 ref 보다 작으면) 카메라를 뒤로 물려 옆으로 긴 배치가 잘리지 않게
+function fitR(r, ref = 1.5) { const a = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()); return r * Math.max(1, ref / a); }
+// 860~1100 px 폭에서는 위쪽 설명(cap)이 넓어져 계기판(meter)과 겹친다: 계기판을 아래로
+{ const st = document.createElement("style"); st.textContent = "@media (min-width: 861px) and (max-width: 1100px) { #meter { top: auto; bottom: 140px; } }"; document.head.appendChild(st); }
 function setGlow() { if (glow) { glow.intensity = 0.55; } }
 const wire = (path, r, mat, info) => tube(path, () => r, mat, info, 10);
 function orient(m, dir) { m.rotationQuaternion = upTo(dir, new B.Quaternion()); return m; }   // 메시의 위(+y)를 dir 쪽으로
@@ -62,7 +66,7 @@ function pts(pos, col, size, alpha = 1, upd = false) {
   m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; PTS.push(mat); keep(mat);
   if (glow) glow.addExcludedMesh(m);
   m.P = pos; m.C = col; m.N = n; m.mat2 = mat;
-  m.setN = (k) => { k = Math.max(1, Math.min(n, k | 0)); if (k === m.k) return; m.k = k; m.subMeshes = []; new B.SubMesh(0, 0, n, 0, k, m); };
+  m.setN = (k) => { k = Math.max(1, Math.min(n, k | 0)); if (k === m.k) return; m.k = k; m.subMeshes = []; new B.SubMesh(0, 0, k, 0, k, m); };   // 점 그리기는 verticesCount 만큼(drawArrays)
   m.upd = (c) => { m.updateVerticesData(B.VertexBuffer.PositionKind, m.P); if (c !== false) m.updateVerticesData(B.VertexBuffer.ColorKind, m.C); };
   return m;
 }

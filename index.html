@@ -319,6 +319,10 @@ function ball(d, pos, mat, info, seg = 20) { const m = B.MeshBuilder.CreateSpher
 function box(w, h, d, pos, mat, info) { const m = B.MeshBuilder.CreateBox("bx", { width: w, height: h, depth: d }, scene); m.position.copyFrom(pos); m.material = mat; if (info) m.metadata = { info }; else m.isPickable = false; return m; }
 function cyl(d, h, pos, mat, info, o = {}) { const m = B.MeshBuilder.CreateCylinder("cy", { diameter: d, height: h, tessellation: o.tess ?? 40, diameterTop: o.dt, diameterBottom: o.db }, scene); m.position.copyFrom(pos); m.material = mat; if (o.rx) m.rotation.x = o.rx; if (o.rz) m.rotation.z = o.rz; if (info) m.metadata = { info }; else m.isPickable = false; return m; }
 const noGlow = (m) => { if (glow) glow.addExcludedMesh(m); return m; };
+// 화면이 좁으면(가로/세로 비가 ref 보다 작으면) 카메라를 뒤로 물려 옆으로 긴 배치가 잘리지 않게
+function fitR(r, ref = 1.5) { const a = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()); return r * Math.max(1, ref / a); }
+// 860~1100 px 폭에서는 위쪽 설명(cap)이 넓어져 계기판(meter)과 겹친다: 계기판을 아래로
+{ const st = document.createElement("style"); st.textContent = "@media (min-width: 861px) and (max-width: 1100px) { #meter { top: auto; bottom: 140px; } }"; document.head.appendChild(st); }
 function setGlow() { if (glow) { glow.intensity = 0.55; } }
 const wire = (path, r, mat, info) => tube(path, () => r, mat, info, 10);
 function orient(m, dir) { m.rotationQuaternion = upTo(dir, new B.Quaternion()); return m; }   // 메시의 위(+y)를 dir 쪽으로
@@ -349,7 +353,7 @@ function pts(pos, col, size, alpha = 1, upd = false) {
   m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; PTS.push(mat); keep(mat);
   if (glow) glow.addExcludedMesh(m);
   m.P = pos; m.C = col; m.N = n; m.mat2 = mat;
-  m.setN = (k) => { k = Math.max(1, Math.min(n, k | 0)); if (k === m.k) return; m.k = k; m.subMeshes = []; new B.SubMesh(0, 0, n, 0, k, m); };
+  m.setN = (k) => { k = Math.max(1, Math.min(n, k | 0)); if (k === m.k) return; m.k = k; m.subMeshes = []; new B.SubMesh(0, 0, k, 0, k, m); };   // 점 그리기는 verticesCount 만큼(drawArrays)
   m.upd = (c) => { m.updateVerticesData(B.VertexBuffer.PositionKind, m.P); if (c !== false) m.updateVerticesData(B.VertexBuffer.ColorKind, m.C); };
   return m;
 }
@@ -397,12 +401,13 @@ const otxt = (n, k) => `${n}${SUBN[LK[k]]}` + ({ s: "", x: "x", y: "y", z: "z", 
 function termFn(T) {
   const Z = T.Z || 1, z15 = Math.pow(Z, 1.5) * (T.c ?? 1), at = T.at || [0, 0, 0], ax = at[0], ay = at[1], az = at[2];
   if (T.k === "pd") { const R = Rnl(T.n || 2, 1), d = T.d; return (x, y, z) => { x -= ax; y -= ay; z -= az; const r = Math.sqrt(x * x + y * y + z * z); return r < 1e-9 ? 0 : (z15 * R(Z * r) * YC.p * (x * d[0] + y * d[1] + z * d[2])) / r; }; }
-  const R = Rnl(T.n, LK[T.k]), sg = T.neg ? -1 : 1, k = T.k;
+  const R = Rnl(T.n, T.sto ? 1 : LK[T.k]), sg = T.neg ? -1 : 1, k = T.k;   // sto: 슬레이터형 2s (r·e^(−Zr/2), 지름 마디 없음) — 지름 함수가 2p 와 같다
   return (x, y, z) => { x -= ax; y -= ay; z -= az; const r = Math.sqrt(x * x + y * y + z * z); return sg * z15 * R(Z * r) * Ylm(k, x, y, z, r); };
 }
 function fieldFn(terms) { const fs = terms.map(termFn), m = fs.length; return (x, y, z) => { let s = 0; for (let i = 0; i < m; i++) s += fs[i](x, y, z); return s; }; }
 // 혼성 오비탈 = √(s 몫)·2s + √(p 몫)·2p(방향 d)
-const hyb = (fs, d, Z = 1, at = [0, 0, 0], c = 1) => [{ n: 2, k: "s", neg: true, Z, at, c: c * Math.sqrt(fs) }, { k: "pd", d, Z, at, c: c * Math.sqrt(1 - fs) }];
+// 2s 는 슬레이터형(유효 핵전하 Z 와 짝을 이루는 모형): 교과서의 눈물방울 모양 로브가 나온다
+const hyb = (fs, d, Z = 1, at = [0, 0, 0], c = 1) => [{ n: 2, k: "s", sto: true, Z, at, c: c * Math.sqrt(fs) }, { k: "pd", d, Z, at, c: c * Math.sqrt(1 - fs) }];
 // 오비탈의 크기: 지름 방향 확률이 99.8%가 되는 거리
 const EXT = {};
 function extOf(n, l) { const key = n * 10 + l; if (EXT[key]) return EXT[key]; const R = Rnl(n, l); let s = 0; const dr = 0.02, f = []; for (let r = 0; r < 90; r += dr) { s += r * r * R(r) ** 2 * dr; f.push(s); } let i = 0; while (f[i] < 0.998 * s) i++; return (EXT[key] = i * dr); }
@@ -599,7 +604,7 @@ function graphCloud(t, i) {
   if (i >= 4) { g.setLineDash([7, 6]); curve(g, (r) => 0.6 * Math.exp(-2 * r), 0, 5, A.X, A.Y, "#ff8a8a", 2.5, 200); g.strokeStyle = "#ffb347"; g.lineWidth = 2; g.beginPath(); g.moveTo(A.X(1), T); g.lineTo(A.X(1), Bm); g.stroke(); g.setLineDash([]); }
   g.font = `15px ${F}`;
   if (i >= 2) { g.fillStyle = "#ffd24a"; g.fillText("━ 이론: 4πr²|ψ|²", 14, 52); }
-  if (i >= 4) { g.fillStyle = "#ff8a8a"; g.fillText("┅ |ψ|² (한 점의 확률 밀도)", 170, 52); g.fillStyle = "#ffb347"; g.fillText("보어 반지름", A.X(1) + 6, T + 14); }
+  if (i >= 4) { g.fillStyle = "#ff8a8a"; g.fillText("┅ |ψ|² (한 점의 확률 밀도, 크기 맞춤)", 170, 52); g.fillStyle = "#ffb347"; g.fillText("보어 반지름", A.X(1) + 6, T + 14); }
   else { g.fillStyle = "rgba(127,231,255,.9)"; g.fillText(`■ 찍은 점 ${n.toLocaleString()}개`, i >= 2 ? 200 : 14, i >= 2 ? 52 : 52); }
 }
 
@@ -612,23 +617,23 @@ const ST_2 = [
   { n: "p 오비탈: 아령 모양 3개", t0: 17, d: H`$l = 1$ 인 <b>p 오비탈</b>은 아령 모양이고 $n \ge 2$ 부터 있다. 방향이 다른 $p_x, p_y, p_z$ 세 개가 있으며 에너지가 같다. 원자핵을 지나는 <b>마디면</b>(평면)이 하나 있어, 두 로브의 부호가 반대이다.` },
   { n: "d 오비탈: 다섯 개", t0: 26, d: H`$l = 2$ 인 <b>d 오비탈</b>은 $n \ge 3$ 부터 있고 다섯 개이다. 네 잎 클로버 모양이 넷, 도넛을 두른 아령 모양($d_{z^2}$)이 하나이다. 마디면(또는 원뿔 마디)이 2개 있다.` },
   { n: "양자수와 오비탈의 수", t0: 35, d: H`주양자수 $n$ 인 껍질에는 $l = 0, 1, \dots, n-1$ 의 오비탈이 있고, 각각 $m_l$ 값이 $2l+1$ 개이다. 그래서 오비탈은 $n^2$ 개, 전자는 최대 $2n^2$ 개 들어간다(K 2, L 8, M 18). 여기서는 크기를 맞춰 줄였다.` }];
-const CAM_2 = [[v3(-1.5, 0, 0), 25, -Math.PI / 2 + 0.55, 1.2], [v3(0, 0, 0), 24, -Math.PI / 2 + 0.78, 1.12], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.35, 1.18], [v3(0, 0, 0), 40, -Math.PI / 2 - 0.3, 1.2], [v3(0, -1.2, 0), 46, -Math.PI / 2 - 0.12, 1.32]];
+const CAM_2 = [[v3(-3, 0, 0), 26, -Math.PI / 2 + 0.32, 1.15], [v3(0, 0, 0), 24, -Math.PI / 2 + 0.78, 1.12], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.0], [v3(0, 0, 0), 40, -Math.PI / 2 - 0.25, 0.9], [v3(0, -1.2, 0), 46, -Math.PI / 2 - 0.12, 1.32]];
 const MAIN2 = [[3, "s"], [3, "s"], [2, "x"], [3, "z2"], [3, "xy"]];
 const okey = (n, k, cut) => `${n}${k}${cut ? "|" + cut : ""}`;
 const oopt = (n, k, cut) => ({ n, k, cut: cut ? CUTS[cut] : null });
 const orbInfo = (n, k) => { const l = LK[k]; return H`<b>$${oname(n, k)}$ 오비탈</b> — $n = ${n}$, $l = ${l}$ (${SUBN[l]}). 구형 마디 $${n - l - 1}$ 개, 마디면 $${l}$ 개. 면은 전자를 발견할 확률이 90%인 경계이고, 주황·파랑은 파동 함수 $\psi$ 의 부호(+, −)이다. 전하의 부호가 아니다.`; };
-function densSlice(n, k, E, sc, pos, res = 256) {   // 화학 xz 평면(y = 0)에서의 확률 밀도
-  const m = texPlane(2 * E * sc, 2 * E * sc, res, res, pos, INFO.slice), g = m.g, img = g.createImageData(res, res), f = fieldFn([{ n, k }]), V = new Float32Array(res * res); let mx = 0;
-  for (let v = 0; v < res; v++) for (let u = 0; u < res; u++) { const x = ((u + 0.5) / res - 0.5) * 2 * E, z = (0.5 - (v + 0.5) / res) * 2 * E, p = f(x, 0, z); V[v * res + u] = p; mx = Math.max(mx, p * p); }
+function densSlice(n, k, E, sc, pos, res = 256) {   // 화학 xz 평면(y = 0): 밝기 = r²|ψ|² (그 거리에서 발견할 확률, 지름 방향 분포 그래프와 같은 양)
+  const m = texPlane(2 * E * sc, 2 * E * sc, res, res, pos, INFO.slice), g = m.g, img = g.createImageData(res, res), f = fieldFn([{ n, k }]), V = new Float32Array(res * res), Wr = new Float32Array(res * res); let mx = 0;
+  for (let v = 0; v < res; v++) for (let u = 0; u < res; u++) { const x = ((u + 0.5) / res - 0.5) * 2 * E, z = (0.5 - (v + 0.5) / res) * 2 * E, p = f(x, 0, z), w = (x * x + z * z) * p * p; V[v * res + u] = p; Wr[v * res + u] = w; mx = Math.max(mx, w); }
   const a = rgbOf(C.pos), b = rgbOf(C.neg);
-  for (let q = 0; q < res * res; q++) { const p = V[q], I = Math.pow((p * p) / (mx || 1), 0.32), c = p >= 0 ? a : b; img.data.set([255 * Math.min(1, c[0] * I + 0.25 * I * I), 255 * Math.min(1, c[1] * I + 0.25 * I * I), 255 * Math.min(1, c[2] * I + 0.25 * I * I), 255 * Math.min(1, I * 1.15)], q * 4); }
-  g.putImageData(img, 0, 0); m.dt.update(); m.material.alpha = 0.95; return m;
+  for (let q = 0; q < res * res; q++) { const p = V[q], I = Math.pow(Wr[q] / (mx || 1), 0.45), c = p >= 0 ? a : b; img.data.set([255 * Math.min(1, c[0] * I + 0.25 * I * I), 255 * Math.min(1, c[1] * I + 0.25 * I * I), 255 * Math.min(1, c[2] * I + 0.25 * I * I), 255 * Math.min(1, I * 1.15)], q * 4); }
+  g.putImageData(img, 0, 0); m.dt.update(); m.material.alpha = 1; m.renderingGroupId = 1; return m;   // 잘린 오비탈 면 위에 언제나 보이게
 }
 function nodePlane(nrm, at, s) { const m = B.MeshBuilder.CreatePlane("np", { size: s }, scene); m.position.copyFrom(at); m.material = emat("#cfe3ff", 0.1); m.isPickable = false; noGlow(m); if (nrm === "x") m.rotation.y = Math.PI / 2; if (nrm === "z") m.rotation.x = Math.PI / 2; return m; }
 function grp2(id, fill) { const root = new B.TransformNode("g2", scene); root.setEnabled(false); const g = { root, id }; const on = () => NS.cur === g.id && root.isEnabled(); fill(g, root, on); return g; }
 function lay2(i) {
   if (i === 0) return grp2("s0", (g, root, on) => {
-    [[1, -8.2], [2, -5.2], [3, 2.6]].forEach(([n, x]) => { const nd = orbNode(okey(n, "s", "wedge"), oopt(n, "s", "wedge"), 0.22, v3(x, 0, 0), { info: orbInfo(n, "s") }); nd.parent = root; tag(H`$${n}s$`, () => (on() ? v3(x, -(n === 1 ? 1.4 : n === 2 ? 2.8 : 5.4), 0) : null), "val"); });
+    [[1, -11], [2, -6.6], [3, 1.6]].forEach(([n, x]) => { const nd = orbNode(okey(n, "s", "wedge"), oopt(n, "s", "wedge"), 0.22, v3(x, 0, 0), { info: orbInfo(n, "s") }); nd.parent = root; tag(H`$${n}s$`, () => (on() ? v3(x, -(n === 1 ? 1.4 : n === 2 ? 2.8 : 5.4), 0) : null), "val"); });
   });
   if (i === 1) return grp2("s1", (g, root, on) => {
     const E = extOf(3, 0) * 0.8, sc = 0.3; const nd = orbNode(okey(3, "s", "half"), oopt(3, "s", "half"), sc, v3(0, 0, 0), { info: orbInfo(3, "s"), alpha: 1 }); nd.parent = root;
@@ -645,10 +650,10 @@ function lay2(i) {
     axisTags(root, on, v3(-14.6, -3, 0), 1.6);
   });
   if (i === 3) return grp2("d", (g, root, on) => {
-    DK.forEach((k, j) => { const x = -13.6 + 6.8 * j, nd = orbNode(okey(3, k), oopt(3, k), 0.18, v3(x, 0, 0), { info: orbInfo(3, k) }); nd.parent = root;
+    DK.forEach((k, j) => { const x = -16 + 8 * j, nd = orbNode(okey(3, k), oopt(3, k), 0.18, v3(x, 0, 0), { info: orbInfo(3, k) }); nd.parent = root;
       axes3(v3(x, 0, 0), 3.4, false, 0.022).forEach((m) => (m.parent = root));
       tag(H`$3d${KTEX[k]}$`, () => (on() ? v3(x, -4.4, 0) : null), "val"); });
-    axisTags(root, on, v3(-18.5, -3, 0), 1.6);
+    axisTags(root, on, v3(-21, -3, 0), 1.6);
   });
   if (i === 4) return grp2("all", (g, root, on) => {
     const rows = [[1, ["s"]], [2, ["s", ...PK]], [3, ["s", ...PK, ...DK]]];
@@ -659,7 +664,7 @@ function lay2(i) {
 }
 function axisTags(root, on, at, L) {   // 작은 축 그림과 이름
   axes3(at, L, false, 0.03).forEach((m) => (m.parent = root));
-  [[v3(L, 0, 0), "x"], [v3(0, 0, L), "y"], [v3(0, L, 0), "z"]].forEach(([d, n]) => tag(n, () => (on() ? at.add(d.scale(1.25)) : null), "dim"));
+  [[v3(L, 0, 0), "x", 1.25], [v3(0, 0, L), "y", 1.6], [v3(0, L, 0), "z", 1.3]].forEach(([d, n, k]) => tag(n, () => (on() ? at.add(d.scale(k)) : null), "dim"));   // y 는 화면 안쪽이라 z 와 겹치지 않게 더 멀리
 }
 function selGroup(n, k) {
   const l = LK[k], cut = NS.slice ? "half" : NS.cut && (n - l - 1 > 0) ? "wedge" : null, id = `sel${n}${k}${cut}${NS.cloud}`;
@@ -672,14 +677,14 @@ function selGroup(n, k) {
     tag(H`$${oname(n, k)}$`, () => (on() ? v3(0, -8.6, 0) : null), "hot");
   }));
 }
-function buildSpd() { sweep(); setGlow(); NS.g = {}; NS.cur = null; NS.sel = null; [1, 2, 3].forEach((n) => prefetch(okey(n, "s", "wedge"), oopt(n, "s", "wedge"))); }
+function buildSpd() { sweep(); setGlow(); NS.g = {}; NS.cur = null; NS.sel = null;   // 단계 순서대로 미리 계산
+  [1, 2, 3].forEach((n) => prefetch(okey(n, "s", "wedge"), oopt(n, "s", "wedge"))); prefetch(okey(3, "s", "half"), oopt(3, "s", "half"));
+  [...PK.map((k) => [2, k]), ...DK.map((k) => [3, k]), [1, "s"], [2, "s"], [3, "s"], ...PK.map((k) => [3, k])].forEach(([n, k]) => prefetch(okey(n, k), oopt(n, k))); }
 function show2(id, mk) { if (NS.cur === id) return; if (NS.cur && NS.g[NS.cur]) NS.g[NS.cur].root.setEnabled(false); const g = NS.g[id] || (NS.g[id] = mk()); g.root.setEnabled(true); NS.cur = id; }
 function updSpd(t, dt) {
   WT += dt;
   if (NS.sel) { const g = selGroup(NS.sel[0], NS.sel[1]); if (NS.cur !== g.id) { if (NS.cur && NS.g[NS.cur]) NS.g[NS.cur].root.setEnabled(false); g.root.setEnabled(true); NS.cur = g.id; } }
   else { const i = stageIdx(t); show2("st" + i, () => { const g = lay2(i); g.id = "st" + i; return g; }); }
-  // 다음 단계 미리 계산
-  const i = stageIdx(t); if (i === 0) [[2, "x"], [2, "y"], [2, "z"]].forEach(([n, k]) => prefetch(okey(n, k), oopt(n, k))); if (i === 2) DK.forEach((k) => prefetch(okey(3, k), oopt(3, k)));
 }
 function curves2(i) {
   if (NS.sel) { const [n, k] = NS.sel, l = LK[k]; return [[n, l, "#ffd24a", `${n}${SUBN[l]}`]]; }
@@ -688,8 +693,8 @@ function curves2(i) {
 function graphSpd(t, i) {
   const cv = $("graph"); if (!cv) return; const g = cv.getContext("2d"), W = cv.width, Hh = cv.height; g.clearRect(0, 0, W, Hh);
   const L = 64, R = W - 16, T = 82, Bm = Hh - 64, F = "'Noto Sans KR', sans-serif", cs = curves2(i);
-  const xm = Math.max(...cs.map(([n, l]) => (n === 1 ? 6 : n === 2 ? 16 : 26))), fs = cs.map(([n, l]) => Prad(n, l)); let ym = 0; fs.forEach((f) => { for (let r = 0; r < xm; r += xm / 300) ym = Math.max(ym, f(r)); }); ym *= 1.12;
-  const xt = []; const st = xm <= 6 ? 1 : 5; for (let x = 0; x <= xm + 1e-6; x += st) xt.push([x, x === 0 ? "0" : `${x}a₀`]);
+  const xm = Math.max(...cs.map(([n, l]) => [6, 16, 28, 42][n - 1])), fs = cs.map(([n, l]) => Prad(n, l)); let ym = 0; fs.forEach((f) => { for (let r = 0; r < xm; r += xm / 300) ym = Math.max(ym, f(r)); }); ym *= 1.12;
+  const xt = []; const st = xm <= 6 ? 1 : xm <= 30 ? 5 : 10; for (let x = 0; x <= xm + 1e-6; x += st) xt.push([x, x === 0 ? "0" : `${x}a₀`]);
   const A = axes(g, W, Hh, L, R, T, Bm, 0, xm, 0, ym, xt, [[0, "0"]], "핵에서의 거리 r", null);
   cs.forEach(([n, l, col], j) => { g.setLineDash(i === 2 && j === 1 ? [7, 6] : []); curve(g, fs[j], 0, xm, A.X, A.Y, col, j === 0 ? 4 : 3, 300); g.setLineDash([]);
     if (j === 0 || i === 0) nodesOf(n, l).forEach((r) => { g.fillStyle = col; g.beginPath(); g.arc(A.X(r), A.Y(0), 6, 0, 2 * Math.PI); g.fill(); }); });
@@ -699,7 +704,7 @@ function graphSpd(t, i) {
 function selText() {
   if (!NS.sel) return "오비탈 단추를 누르면 그 오비탈만 크게 본다. 단계를 누르면 돌아간다.";
   const [n, k] = NS.sel, l = LK[k];
-  return H`$n = ${n}$ (${"KLMN"[n - 1]} 껍질), $l = ${l}$ (${SUBN[l]} 오비탈), $m_l$ 은 $-${l}$ 부터 $${l}$ 까지 $${2 * l + 1}$ 개 중 하나 → <b>$${oname(n, k)}$</b><br>구형 마디 $n-l-1 = ${n - l - 1}$ 개 · 마디면 $l = ${l}$ 개 · 마디 모두 $n-1 = ${n - 1}$ 개`;
+  return H`$n = ${n}$ (${"KLMN"[n - 1]} 껍질), $l = ${l}$ (${SUBN[l]} 오비탈), ${l ? H`$m_l$ 은 $-${l}$ 부터 $${l}$ 까지 $${2 * l + 1}$ 개 중 하나` : H`$m_l = 0$ 하나뿐`} → <b>$${oname(n, k)}$</b><br>구형 마디 $n-l-1 = ${n - l - 1}$ 개 · 마디면 $l = ${l}$ 개 · 마디 모두 $n-1 = ${n - 1}$ 개`;
 }
 function bindSpd() {
   $("panel").querySelectorAll("#stages button").forEach((b) => { const f = b.onclick; b.onclick = () => { NS.sel = null; selSync(); f(); }; });
@@ -756,15 +761,16 @@ function st3(t) {
   if (t < 14) { const u = Math.max(0, (t - 0.5) / 1.35); return { Z: Math.min(10, 1 + Math.floor(u)), exc: false, k: Math.min(1, (u % 1) / 0.5) }; }
   if (t < 22) return t < 19 ? { Z: 2, exc: false, k: 1, rej: t >= 16 && t < 19 ? fr(16, 2.5) : -1 } : { Z: 3, exc: false, k: fr(19, 0.6) };
   if (t < 32) { const Z = t < 24 ? 5 : t < 27 ? 6 : t < 30 ? 7 : 8, t0 = [22, 24, 27, 30][Z - 5]; return { Z, exc: false, k: fr(t0, 0.6), hund: Z === 6 && t >= 24.6 }; }
-  if (t < 46) { const u = (t - 32) / 0.7; return { Z: Math.min(30, 11 + Math.floor(u)), exc: false, k: Math.min(1, (u % 1) / 0.6) }; }
+  if (t < 46) { let a = 32; for (let Z = 11; Z <= 30; Z++) { const d = HOLD3[Z] || 0.5; if (t < a + d || Z === 30) return { Z, exc: false, k: fr(a, Math.min(0.4, d * 0.6)) }; a += d; } }
   return { Z: 6, exc: t >= 50, k: t >= 50 ? fr(50, 1.5) : 1, ex2: true };
 }
+const HOLD3 = { 19: 1.1, 20: 1.1, 24: 1.9, 29: 1.9 };   // 칼륨·칼슘·크로뮴·구리는 오래 보여 준다(합 13.6 s)
 const MAXE = 36, PER = 800;
 function buildCfg() {
   sweep(); setGlow(); NE.key = ""; NE.pick = null;
   NE.nuc = ball(0.5, v3(0, 0, 0), emat(C.nuc), INFO.nucleus);
   NE.cl = pts(new Float32Array(MAXE * PER * 3), new Float32Array(MAXE * PER * 4), 0.11, 0.6, true); NE.cl.setN(1);
-  NE.tg = tag("", v3(0, 8.6, 0), "hot");
+  NE.tg = tag("", v3(0, -7.4, 0), "hot");
   tag("원자핵", v3(0, -0.9, 0), "dim");
 }
 function fillCloud(Z, exc, newest) {
@@ -819,8 +825,6 @@ function elSync() { const Z = st3(TL.t).Z; $("panel").querySelectorAll("[data-z]
 const NH = {}, ZC = 3.25, SC4 = 1.45;   // 탄소 2s·2p 의 유효 핵전하(슬레이터 규칙)
 const EXT4 = (l) => (extOf(2, l) * 0.8) / ZC;
 const HY = { sp3: 0.25, sp2: 1 / 3, sp: 0.5 };
-const hkey = (f) => "hy" + f.toFixed(3);
-const hopt = (f, lvl) => ({ terms: hyb(f, [0, 0, 1], ZC), ext: 4.4, N: 60, lvl });
 const ckey = (k) => "c2" + k, copt = (k) => ({ terms: [{ n: 2, k, Z: ZC, neg: k === "s" }], ext: EXT4(LK[k]), N: 56 });
 const bdir = (d) => { const v = v3(d[0], d[2], d[1]); return v.normalize(); };   // 화학 → 화면
 const sph = (th, ph) => [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
@@ -834,51 +838,68 @@ const ST_4 = [
   { n: "sp² 혼성: 평면 삼각형", t0: 28, d: H`2s 와 2p 두 개가 섞이면 <b>sp² 오비탈 3개</b>가 한 평면에서 120° 를 이룬다. 섞이지 않은 2p 오비탈 하나가 평면에 수직으로 남는다. 에텐($\mathrm{C_2H_4}$)의 탄소, $\mathrm{BF_3}$ 의 붕소가 이렇다.` },
   { n: "sp 혼성: 직선", t0: 37, d: H`2s 와 2p 하나가 섞이면 <b>sp 오비탈 2개</b>가 반대 방향(180°)을 향한다. 2p 오비탈 두 개가 서로 수직으로 남는다. 에타인($\mathrm{C_2H_2}$)의 탄소, $\mathrm{BeCl_2}$ 의 베릴륨이 이렇다.` },
   { n: "비공유 전자쌍: NH₃, H₂O", t0: 45, d: H`질소와 산소도 sp³ 혼성 오비탈을 쓴다고 보면, 결합하지 않은 오비탈에는 <b>비공유 전자쌍</b>(보라)이 들어간다. 비공유 전자쌍이 결합을 더 세게 밀어 결합각이 $\mathrm{NH_3}$ 107°, $\mathrm{H_2O}$ 104.5° 로 109.5° 보다 작다.` }];
-const CAM_4 = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0, 0), 16, -Math.PI / 2 - 0.45, 1.2], [v3(0, 0, 0), 14, -Math.PI / 2 - 0.3, 0.55], [v3(0, 0, 0), 15, -Math.PI / 2 - 0.25, 1.3], [v3(0, 0, 0), 15, -Math.PI / 2 - 0.35, 1.25]];
-const MF = 9, HC = ["#ff9a3c", "#ffd24a", "#ff6f61", "#ffc2e0"];   // 혼성 오비탈마다 따뜻한 색 하나씩(모두 ψ > 0 쪽)
-const lkey = (k) => "c2L" + k, lopt = (k) => ({ ...copt(k), ext: 4.4, N: 56, lvl: NH.lvl });   // 남는 p: 같은 |ψ| 값의 면
-function leftP(k, r) { orbNode(lkey(k), lopt(k), SC4, v3(0, 0, 0), { info: INFO.c2p, alpha: 0.32, pc: "#ffc98a", nc: "#8fb8ff" }).parent = r; }
-function hNode(f, d, pc, info, lvl) { const nd = orbNode(hkey(f), hopt(f, lvl), SC4, v3(0, 0, 0), { info, pc, alpha: 0.62 }); nd.rotationQuaternion = upTo(bdir(d), new B.Quaternion()); return nd; }
+const CAM_4 = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.25, 1.22], [v3(0, 0.3, 0), 12.5, -Math.PI / 2 + 0.5, 1.3], [v3(0, 0, 0), 12.5, -Math.PI / 2 - 0.3, 0.6], [v3(0, 0, 0), 12.5, -Math.PI / 2 - 0.25, 1.3], [v3(0, 0, 0), 12.5, -Math.PI / 2 + 0.5, 1.3]];
+const HC = ["#ff9a3c", "#ffd24a", "#ff6f61", "#ffc2e0"];   // 혼성 오비탈마다 따뜻한 색 하나씩(모두 ψ > 0 쪽)
+// 혼성 오비탈의 모양: 파동 함수의 각도 부분 A(θ) = √f·Y₀₀ + √(1−f)·Y₁₀ 의 제곱(방향에 따른 확률)을 반지름으로 그린 면.
+// 실제 |ψ| 경계면은 뭉툭한 돔이라 네 로브가 깊이 겹쳐 한 덩어리로 보인다 — 교과서의 혼성 오비탈 그림이 바로 이 방향 그림이다.
+const PL = 1.8;   // 큰 로브 끝까지의 길이(a₀): 수소(2.06 a₀)가 로브 끝에 닿는다
+function polarShape(a, b, sgn) {   // A(θ) ∝ a + √3·b·cosθ, 축은 +y
+  const q = Math.sqrt(3) * b, mx = Math.max(Math.abs(a + q), Math.abs(a - q)), A = (th) => a + q * Math.cos(th);
+  let t0 = 0, t1 = Math.PI; const th0 = Math.abs(a) < q ? Math.acos(-a / q) : null;   // A = 0 인 원뿔 마디
+  if (sgn > 0) { if (A(0) <= 0) return null; if (th0 !== null) t1 = th0; } else { if (th0 === null) return null; t0 = th0; }
+  const out = []; for (let i = 0; i <= 72; i++) { const th = t0 + ((t1 - t0) * i) / 72, v = Math.max(0, sgn * A(th)), r = PL * (v / mx) ** 2; out.push(new B.Vector3(r * Math.sin(th), r * Math.cos(th), 0)); }
+  out[0].x = 0; out[72].x = 0; return out;
+}
+function pmat(hex, alpha) { const k = hex + alpha; return NH.mats[k] || (NH.mats[k] = lobeMat(hex, alpha, true)); }
+function polarNode(a, b, pc, nc, info, alpha = 1) {
+  const node = new B.TransformNode("pn", scene); node.scaling.setAll(SC4);
+  const mk = (sgn, hex) => { const sh = polarShape(a, b, sgn); if (!sh) return null; const m = B.MeshBuilder.CreateLathe("pl", { shape: sh, tessellation: 48 }, scene); m.material = pmat(hex, alpha); m.parent = node; if (info) m.metadata = { info }; else m.isPickable = false; noGlow(m); return m; };
+  node.pm = mk(1, pc); node.nm = mk(-1, nc); const all = [node.pm, node.nm].filter(Boolean);
+  node.fade = (k) => all.forEach((m) => { m.visibility = k; m.setEnabled(k > 0.01); });
+  return node;
+}
+function leftP(k, r) { const nd = polarNode(0, 1, "#ffc98a", "#8fb8ff", INFO.c2p, 0.45); nd.rotationQuaternion = upTo(bdir(k === "z" ? [0, 0, 1] : [0, 1, 0]), new B.Quaternion()); nd.parent = r; }
+function hNode(f, d, pc, info) { const nd = polarNode(Math.sqrt(f), Math.sqrt(1 - f), pc, C.neg, info); nd.rotationQuaternion = upTo(bdir(d), new B.Quaternion()); return nd; }
 function grp4(fill) { const root = new B.TransformNode("g4", scene); root.setEnabled(false); fill(root); return root; }
 function atomH(d, dist, root, col = C.H) { const p = bdir(d).scale(dist * SC4); const b = ball(0.62, p, M(col, { e: 0.25, s: 0.5 }), INFO.hatom); b.parent = root; return b; }
 function buildHyb() {
   sweep(); setGlow(); for (const k in NH) delete NH[k];
-  NH.lvl = isoGet(hkey(0.25), { ...hopt(0.25), frac: 0.4 }).lvl;   // 로브가 서로 덮이지 않도록 40% 면
+  NH.mats = {};
   NH.c = ball(0.5, v3(0, 0, 0), M(C.Cc, { e: 0.3, s: 0.5 }), INFO.catom);
   // 원래 오비탈: 2s, 2px, 2py, 2pz
   NH.row = grp4((root) => { [["s", -10.5], ["x", -3.5], ["y", 3.5], ["z", 10.5]].forEach(([k, x]) => { const nd = orbNode(ckey(k), copt(k), 1.05, v3(x, 0, 0), { info: k === "s" ? INFO.c2s : INFO.c2p }); nd.parent = root; ball(0.3, v3(x, 0, 0), M(C.Cc, { e: 0.3 })).parent = root; }); });
   NH.rowT = [["s", -10.5], ["x", -3.5], ["y", 3.5], ["z", 10.5]].map(([k, x]) => tag(H`$2${k === "s" ? "s" : "p_" + k}$`, () => (TL.t < 15.6 ? v3(x, -4.6, 0) : null), "val"));
-  NH.mf = []; for (let k = 0; k < MF; k++) { const th = (Math.PI / 3) * (k / (MF - 1)); prefetch("mf" + k, { terms: [{ n: 2, k: "s", neg: true, Z: ZC, c: Math.cos(th) }, { k: "pd", d: [0, 0, 1], Z: ZC, c: Math.sin(th) }], ext: 4.4, N: 56, lvl: NH.lvl }); }
   NH.g = {};
-  [0.25, 1 / 3, 0.5].forEach((f) => prefetch(hkey(f), hopt(f, NH.lvl))); ["x", "y", "z"].forEach((k) => prefetch(ckey(k), copt(k))); ["y", "z"].forEach((k) => prefetch(lkey(k), lopt(k)));
+  ["x", "y", "z"].forEach((k) => prefetch(ckey(k), copt(k)));
   tag("2s + 2p 세 개 → sp³", win(15.5, 21, () => v3(0, 6.4, 0)), "hot");
-  tag("큰 로브", win(16.5, 21, () => v3(1.6, 3.6, 0)), "dim"); tag("작은 로브", win(16.5, 21, () => v3(1.4, -2.6, 0)), "dim");
+  tag("큰 로브 (+)", win(17.5, 21, () => v3(2.4, 2.3, 0)), "dim"); tag("작은 로브 (−)", win(17.5, 21, () => v3(1.8, -1.1, 0)), "dim");
   tag("109.5°", win(22, 28, () => bdir([TETRA[1][0] + TETRA[2][0], TETRA[1][1] + TETRA[2][1], TETRA[1][2] + TETRA[2][2]]).scale(2.2)), "hot");
-  tag("120°", win(29, 37, () => bdir([-0.5, 0.25, 0]).scale(2.6)), "hot"); tag("남은 2p (π 결합에 쓰인다)", win(29, 37, () => v3(0, 5.2, 0)), "val");
-  tag("180°", win(38, 45, () => v3(0, -1.2, 0)), "hot"); tag("남은 2p 두 개", win(38, 45, () => v3(0, 3.7, 0)), "val");
-  tag("비공유 전자쌍", win(45.5, 56, () => v3(0, 4.0, 0)), "val");
+  tag("120°", win(29, 37, () => bdir([-0.5, 0.25, 0]).scale(2.6)), "hot"); tag("남은 2p (π 결합에 쓰인다)", win(29, 37, () => v3(0, 2.9, 0)), "val");
+  tag("180°", win(38, 45, () => v3(0, -1.2, 0)), "hot"); tag("남은 2p 두 개", win(38, 45, () => v3(0, 3.0, 0)), "val");
+  tag("비공유 전자쌍", win(45.5, 56, () => v3(0.4, 3.1, 0)), "val");
   tag("107°", win(46, 50, () => v3(0, -2.9, -1.2)), "hot"); tag("104.5°", win(50.5, 56, () => v3(0, -3.0, 0)), "hot");
-  NH.atomT = tag("", () => v3(0.9, -0.8, 0), "dim");
+  NH.atomT = tag("", () => v3(-3.6, -0.6, 0), "dim");   // 로브·각도 이름과 겹치지 않게 옆에
 }
 function g4(id) {
   if (NH.g[id]) return NH.g[id];
-  const L = NH.lvl, mk = (fill) => (NH.g[id] = grp4(fill));
-  if (id === "sp3") return mk((r) => { TETRA.forEach((d, j) => (hNode(0.25, d, HC[j], INFO.sp3, L).parent = r)); TETRA.forEach((d) => atomH(d, 2.06, r)); });
-  if (id === "sp2") return mk((r) => { [Math.PI / 2, (7 * Math.PI) / 6, (11 * Math.PI) / 6].forEach((p, j) => (hNode(1 / 3, [Math.cos(p), Math.sin(p), 0], HC[j], INFO.sp2, L).parent = r)); leftP("z", r); });
-  if (id === "sp") return mk((r) => { [[1, 0, 0], [-1, 0, 0]].forEach((d, j) => (hNode(0.5, d, HC[j], INFO.sp, L).parent = r)); ["y", "z"].forEach((k) => leftP(k, r)); });
-  if (id === "nh3") return mk((r) => { NH3D.forEach((d, j) => (hNode(0.25, d, j ? HC[j] : C.lp, j ? INFO.sp3 : INFO.lp, L).parent = r)); NH3D.slice(1).forEach((d) => atomH(d, 1.91, r)); });
-  if (id === "h2o") return mk((r) => { H2OD.forEach((d, j) => (hNode(0.25, d, j < 2 ? HC[j] : C.lp, j < 2 ? INFO.sp3 : INFO.lp, L).parent = r)); H2OD.slice(0, 2).forEach((d) => atomH(d, 1.81, r)); });
+  const mk = (fill) => (NH.g[id] = grp4(fill));
+  if (id === "sp3") return mk((r) => { TETRA.forEach((d, j) => (hNode(0.25, d, HC[j], INFO.sp3).parent = r)); TETRA.forEach((d) => atomH(d, 2.06, r)); });
+  if (id === "sp2") return mk((r) => { [Math.PI / 2, (7 * Math.PI) / 6, (11 * Math.PI) / 6].forEach((p, j) => (hNode(1 / 3, [Math.cos(p), Math.sin(p), 0], HC[j], INFO.sp2).parent = r)); leftP("z", r); });
+  if (id === "sp") return mk((r) => { [[1, 0, 0], [-1, 0, 0]].forEach((d, j) => (hNode(0.5, d, HC[j], INFO.sp).parent = r)); ["y", "z"].forEach((k) => leftP(k, r)); });
+  if (id === "nh3") return mk((r) => { NH3D.forEach((d, j) => (hNode(0.25, d, j ? HC[j] : C.lp, j ? INFO.sp3 : INFO.lp).parent = r)); NH3D.slice(1).forEach((d) => atomH(d, 1.91, r)); });
+  if (id === "h2o") return mk((r) => { H2OD.forEach((d, j) => (hNode(0.25, d, j < 2 ? HC[j] : C.lp, j < 2 ? INFO.sp3 : INFO.lp).parent = r)); H2OD.slice(0, 2).forEach((d) => atomH(d, 1.81, r)); });
 }
 function updHyb(t, dt) {
   WT += dt;
   NH.row.setEnabled(t < 16); NH.row.getChildMeshes().forEach((m) => (m.visibility = 1 - smooth(15, 16, t)));
   // 섞이는 모습: 2s → sp³
-  const k = t >= 15 && t < 21 ? Math.round(smooth(15.6, 20, t) * (MF - 1)) : -1;
+  // 섞는 비율: θ = 0 (순수 2s) → θ = 60° (cos²θ = 1/4: sp³). 모양이 이어서 바뀐다
+  const k = t >= 15 && t < 21 ? Math.round(smooth(15.6, 20, t) * 60) : -1;
   if (k !== NH.k) { if (NH.mfNode) NH.mfNode.dispose(); NH.mfNode = null; NH.k = k;
-    if (k >= 0) { const th = (Math.PI / 3) * (k / (MF - 1)); NH.mfNode = orbNode("mf" + k, { terms: [{ n: 2, k: "s", neg: true, Z: ZC, c: Math.cos(th) }, { k: "pd", d: [0, 0, 1], Z: ZC, c: Math.sin(th) }], ext: 4.4, N: 56, lvl: NH.lvl }, SC4, v3(0, 0, 0), { info: INFO.sp3 }); } }
+    if (k >= 0) { const th = (Math.PI / 3) * (k / 60); NH.mfNode = polarNode(Math.cos(th), Math.sin(th), HC[0], C.neg, INFO.sp3); } }
   const id = t < 21 ? null : t < 28 ? "sp3" : t < 37 ? "sp2" : t < 45 ? "sp" : t < 50 ? "nh3" : "h2o";
   if (id !== NH.id) { if (NH.id) g4(NH.id).setEnabled(false); if (id) g4(id).setEnabled(true); NH.id = id;
-    const at = id === "nh3" ? ["#6f8cff", "N 질소"] : id === "h2o" ? ["#ff6a6a", "O 산소"] : [C.Cc, "C 탄소"]; NH.c.material = M(at[0], { e: 0.3, s: 0.5 }); NH.atomT.el.textContent = t < 16 ? "" : at[1]; }
+    const at = id === "nh3" ? ["#6f8cff", "N 질소"] : id === "h2o" ? ["#ff6a6a", "O 산소"] : [C.Cc, "C 탄소"]; NH.c.material = M(at[0], { e: 0.3, s: 0.5 }); NH.atomT.el.textContent = t < 16 ? "" : "가운데: " + at[1]; }
   if (id === "sp3") NH.g.sp3.getChildMeshes().forEach((m) => { if (m.name === "b") m.setEnabled(t > 23); });
   if (id) NH.g[id].rotation.y = 0.12 * Math.sin(WT * 0.4);
 }
@@ -922,7 +943,9 @@ const B5 = {
   bz: { terms: RING.map((at) => ({ n: 2, k: "z", Z: ZC, at })), ext: 6.4, N: 66 },
   pz: { terms: [{ n: 2, k: "z", Z: ZC }], ext: 4.4, N: 56 },
 };
-for (const k in B5) B5[k].frac = 0.68;   // 교과서 그림처럼 날씬한 로브: 68% 면
+const B5F = { ch3: 0.5, ch2: 0.5, ch1: 0.5, cc2: 0.55, cc1: 0.55 };   // σ(C–H, C–C)는 로브가 여럿 모여 있어 더 안쪽 면이라야 하나하나 보인다
+for (const k in B5) B5[k].frac = B5F[k] ?? 0.68;   // 교과서 그림처럼 날씬한 로브: 68% 면
+const PIP = "#ff6fb5", PIN = "#9be15d";   // π 의 두 위상(σ 의 주황·파랑과 구별)
 const ST_5 = [
   { n: "H₂: 1s 와 1s 의 정면 겹침", t0: 0, d: H`수소 원자 두 개가 다가가면 1s 오비탈이 <b>정면으로 겹친다</b>. 두 파동 함수가 더해져 원자핵 사이에 전자가 모이고, 이 전자가 두 원자핵을 함께 끌어당긴다. 결합 축을 따라 겹치는 결합이 <b>시그마(σ) 결합</b>이다.` },
   { n: "HF: 1s 와 2p 의 σ 결합", t0: 10, d: H`플루오린의 2p 오비탈 하나가 수소의 1s 와 축을 따라 겹쳐 σ 결합을 만든다. 같은 부호(주황)끼리 겹친 두 핵 사이가 크게 부푼다. 플루오린은 전기 음성도가 커서 공유 전자쌍이 플루오린 쪽으로 치우친다(극성 공유 결합).` },
@@ -943,24 +966,24 @@ function lay5(i) {
   if (i === 2) return grp5("ch4", (r) => { atomB([0, 0, 0], C.Cc, 0.55, INFO.catom, r); chGroup(0.25, "ch3", [0, 0, 0], TETRA, r); });
   if (i === 3) return grp5("c2h4", (r) => {
     const A = [-1.265, 0, 0], Bc = [1.265, 0, 0];
-    oN("cc2", B5.cc2, [0, 0, 0], null, { info: INFO.sigma, alpha: 0.72 }).parent = r; NB.pi2 = oN("pi2", B5.pi2, [0, 0, 0], null, { info: INFO.pi, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.pi2.parent = r;
+    oN("cc2", B5.cc2, [0, 0, 0], null, { info: INFO.sigma, alpha: 0.72 }).parent = r; NB.pi2 = oN("pi2", B5.pi2, [0, 0, 0], null, { info: INFO.pi, alpha: 0.6, pc: PIP, nc: PIN }); NB.pi2.parent = r;
     atomB(A, C.Cc, 0.55, INFO.catom, r); chGroup(1 / 3, "ch2", A, [[-0.5, 0.866, 0], [-0.5, -0.866, 0]], r);
-    NB.pA = oN("pz", B5.pz, A, null, { info: INFO.c2p, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.pA.parent = r;
+    NB.pA = oN("pz", B5.pz, A, null, { info: INFO.c2p, alpha: 0.6, pc: PIP, nc: PIN }); NB.pA.parent = r;
     const piv = new B.TransformNode("piv", scene); piv.parent = r; piv.position.copyFrom(BP(Bc)); NB.piv = piv;
     const sub = new B.TransformNode("sub", scene); sub.parent = piv; sub.position.copyFrom(BP(Bc).scale(-1));
     atomB(Bc, C.Cc, 0.55, INFO.catom, sub); chGroup(1 / 3, "ch2", Bc, [[0.5, 0.866, 0], [0.5, -0.866, 0]], sub);
-    NB.pB = oN("pz", B5.pz, Bc, null, { info: INFO.c2p, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.pB.parent = sub;
+    NB.pB = oN("pz", B5.pz, Bc, null, { info: INFO.c2p, alpha: 0.6, pc: PIP, nc: PIN }); NB.pB.parent = sub;
   });
   if (i === 4) return grp5("c2h2", (r) => {
     const A = [-1.135, 0, 0], Bc = [1.135, 0, 0];
     oN("cc1", B5.cc1, [0, 0, 0], null, { info: INFO.sigma, alpha: 0.72 }).parent = r;
-    ["piy", "piz"].forEach((k) => (oN(k, B5[k], [0, 0, 0], null, { info: INFO.pi, alpha: 0.55, pc: "#ffc94a", nc: "#4fd1c5" }).parent = r));
+    ["piy", "piz"].forEach((k) => (oN(k, B5[k], [0, 0, 0], null, { info: INFO.pi, alpha: 0.55, pc: PIP, nc: PIN }).parent = r));
     atomB(A, C.Cc, 0.55, INFO.catom, r); atomB(Bc, C.Cc, 0.55, INFO.catom, r); chGroup(0.5, "ch1", A, [[-1, 0, 0]], r, 2.0); chGroup(0.5, "ch1", Bc, [[1, 0, 0]], r, 2.0);
   });
   if (i === 5) return grp5("bz", (r) => {
     RING.forEach((p, j) => { const q = RING[(j + 1) % 6], h = [p[0] * 1.78, p[1] * 1.78, 0]; stick(p, q, r); stick(p, h, r); atomB(p, C.Cc, 0.5, INFO.catom, r); atomB(h, C.H, 0.42, INFO.hatom, r); });
-    NB.bp = RING.map((p) => { const nd = oN("pz", B5.pz, p, null, { info: INFO.c2p, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); nd.parent = r; return nd; });
-    NB.bz = oN("bz", B5.bz, [0, 0, 0], null, { info: INFO.ring, alpha: 0.6, pc: "#ffc94a", nc: "#4fd1c5" }); NB.bz.parent = r;
+    NB.bp = RING.map((p) => { const nd = oN("pz", B5.pz, p, null, { info: INFO.c2p, alpha: 0.6, pc: PIP, nc: PIN }); nd.parent = r; return nd; });
+    NB.bz = oN("bz", B5.bz, [0, 0, 0], null, { info: INFO.ring, alpha: 0.6, pc: PIP, nc: PIN }); NB.bz.parent = r;
   });
 }
 function buildBond() {
@@ -969,7 +992,7 @@ function buildBond() {
   HD.forEach((d) => prefetch("h2_" + d, h2opt(d, NB.lv))); ["hf", "ch3", "ch2", "cc2", "pi2", "cc1", "piy", "piz", "ch1", "bz"].forEach((k) => prefetch(k, B5[k])); 
   tag("σ 결합: 핵 사이에 전자가 모인다", win(6.5, 10, () => v3(0, 3.6, 0)), "hot");
   tag("F", win(10, 18, () => v3(-0.6, -1.1, 0)), "val"); tag("H", win(10, 18, () => BP([1.73, 0, 0]).add(v3(0.4, -1.0, 0))), "val"); tag("σ 결합", win(11, 18, () => BP([1.0, 0, 0]).add(v3(0, 2.4, 0))), "hot");
-  tag("σ 결합 4개", win(19, 26, () => v3(0, 6.2, 0)), "hot");
+  tag("σ 결합 4개", win(19, 26, () => v3(0, 5.0, 0)), "hot");
   tag("π 결합 (위)", win(26.5, 30.5, () => v3(0, 3.8, 0)), "hot"); tag("σ 결합 (축)", win(26.5, 30.5, () => v3(0, -1.0, -1.4)), "val");
   NB.tw = tag("", () => (TL.t >= 30 && TL.t < 38 ? v3(0, 4.6, 0) : null), "hot");
   tag("π 결합 2개", win(39, 46, () => v3(0, 4.0, 0)), "hot"); tag("σ 결합", win(39, 46, () => v3(0, -0.9, -1.4)), "val");
@@ -1001,14 +1024,14 @@ function graphBond(t, i) {
     curve(g, (r) => Math.min(250, E(r)), 40, 450, A.X, A.Y, "#7fe7ff", 3.5, 300);
     const r = h2d(t) * 52.9; g.fillStyle = "#fff"; g.beginPath(); g.arc(A.X(r), A.Y(Math.min(250, E(r))), 7, 0, 2 * Math.PI); g.fill();
     g.setLineDash([6, 5]); g.strokeStyle = "#ffd24a"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(A.X(74), T); g.lineTo(A.X(74), Bm); g.stroke(); g.setLineDash([]);
-    g.font = `15px ${F}`; g.fillStyle = "#ffd24a"; g.fillText("결합 길이 74 pm · 결합 에너지 436 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("에너지 (kJ/mol)", L - 52, T - 10); return;
+    g.font = `15px ${F}`; g.fillStyle = "#ffd24a"; g.fillText("결합 길이 74 pm · 결합 에너지 436 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("에너지 (kJ/mol)", R - 130, T + 4); return;
   }
   if (i === 3) {
     g.fillText("C=C 를 비틀 때 드는 에너지", 14, 26);
     const A = axes(g, W, Hh, L, R, T, Bm, 0, 90, 0, 300, [[0, "0°"], [30, "30°"], [60, "60°"], [90, "90°"]], [[0, "0"], [100, "100"], [200, "200"], [300, "300"]], "돌린 각", null);
     curve(g, (x) => 264 * Math.sin((x * Math.PI) / 180) ** 2, 0, 90, A.X, A.Y, "#ffc94a", 3.5, 200);
     const th = (twist(t) * 180) / Math.PI; g.fillStyle = "#fff"; g.beginPath(); g.arc(A.X(th), A.Y(264 * Math.sin((th * Math.PI) / 180) ** 2), 7, 0, 2 * Math.PI); g.fill();
-    g.font = `15px ${F}`; g.fillStyle = "#ffc94a"; g.fillText("π 결합이 끊어지는 데 약 264 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("kJ/mol", L - 52, T - 10); return;
+    g.font = `15px ${F}`; g.fillStyle = "#ffc94a"; g.fillText("π 결합이 끊어지는 데 약 264 kJ/mol", 14, 52); g.fillStyle = "#9fb0c6"; g.fillText("kJ/mol", L + 10, T + 4); return;
   }
   g.fillText("결합의 길이와 세기", 14, 26); g.font = `14px ${F}`; g.fillStyle = "#9fb0c6"; g.fillText("막대: 결합 에너지(kJ/mol) · 오른쪽: 결합 길이", 14, 50);
   const x0 = 120, xw = 260, rowH = 46;
@@ -1025,7 +1048,7 @@ const INFO = {
   bohr: H`<b>보어 궤도</b> — 수소의 가장 안쪽 궤도, 반지름 $a_0 = 0.529$ Å. 보어 모형은 수소의 선 스펙트럼을 맞혔지만 전자가 왜 그 궤도에만 있는지는 설명하지 못했다.`,
   b90: H`<b>90% 경계면</b> — 이 공 안에서 전자를 발견할 확률이 90%이다. 1s 오비탈은 반지름 약 $2.6\,a_0 = 1.4$ Å.`,
   shell: H`<b>반지름 $a_0$ 인 껍질</b> — 노란 점은 핵에서 거리가 $a_0$ 근처인 점이다. 같은 두께의 껍질 가운데 이 껍질에 점이 가장 많다.`,
-  slice: H`<b>자른 면의 확률 밀도</b> — 밝을수록 전자를 발견할 확률이 크다. 색은 파동 함수의 부호, 어두운 고리는 마디($\psi = 0$)이다.`,
+  slice: H`<b>자른 면의 밝기</b> — 핵에서 거리 $r$ 인 곳에서 전자를 발견할 확률($r^2|\psi|^2$, 오른쪽 지름 방향 분포와 같은 양)이 클수록 밝다. 색은 파동 함수의 부호, 어두운 고리는 마디($\psi = 0$)이다.`,
   hatom: H`<b>수소 원자핵</b> — 실제 원자핵은 훨씬 작다. 결합 길이를 보이려고 공으로 그렸다.`,
   catom: H`<b>탄소 원자핵</b> — 1s 전자 2개는 원자핵에 아주 가까이 있어 그리지 않았다. 결합에 쓰이는 것은 바깥 2s·2p 전자 4개(원자가 전자)이다.`,
   fatom: H`<b>플루오린 원자핵</b> — 플루오린은 전기 음성도가 가장 큰 원소(4.0)이다.`,
@@ -1068,9 +1091,9 @@ const TABS = {
         ${fact("이 탭의 점은 어떻게 찍었나", "1s 오비탈의 확률 분포를 그대로 따르도록 컴퓨터로 위치 30,000개를 뽑았다. 거리 r 은 확률 4r²e^(−2r) 을 따르고 방향은 고르다.")}
       </section>
       ${selCard}` },
-  spd: { name: "② s·p·d 오비탈", unit: "s", build: buildSpd, update: updSpd, dur: 44, stages: ST_2, cam: CAM_2[0], onStage: (i) => { if (!NS.sel) camTo(...CAM_2[i]); }, graph: graphSpd, bind: bindSpd,
+  spd: { name: "② s·p·d 오비탈", unit: "s", build: buildSpd, update: updSpd, dur: 44, stages: ST_2, cam: CAM_2[0], onStage: (i) => { if (!NS.sel) { const c = CAM_2[i]; camTo(c[0], fitR(c[1], i === 1 ? 1.2 : 1.6), c[2], c[3]); } }, graph: graphSpd, bind: bindSpd,
     ui: (t, i) => hlRows("qtab", NS.sel ? -1 : i, (s) => s),
-    meter: (t) => { const [n, k] = NS.sel || MAIN2[stageIdx(t)], l = LK[k]; return [otxt(n, k), `마디 ${n - 1}개 (구형 ${n - l - 1} · 면 ${l})`]; },
+    meter: (t) => { if (!NS.sel && stageIdx(t) === 4) return ["n = 3", "오비탈 9개 · 전자 18개"]; const [n, k] = NS.sel || MAIN2[stageIdx(t)], l = LK[k]; return [otxt(n, k), `마디 ${n - 1}개 (구형 ${n - l - 1} · 면 ${l})`]; },
     panel: () => `<section class="card"><h2>s·p·d 오비탈</h2>
       <p>오비탈은 세 양자수로 정해진다. <b>주양자수</b> $n$ 은 크기와 에너지, <b>방위 양자수</b> $l$ 은 모양, <b>자기 양자수</b> $m_l$ 은 방향을 정한다. 면은 확률 90%의 경계이다.</p>${phaseLg}</section>
       <section class="card"><h3>오비탈 고르기</h3>
@@ -1085,7 +1108,7 @@ const TABS = {
         <tr data-s="0"><td>주양자수 $n$</td><td>1, 2, 3, …</td><td>크기, 에너지 (전자 껍질 K, L, M, …)</td></tr>
         <tr data-s="2"><td>방위 양자수 $l$</td><td>0, 1, …, $n-1$</td><td>모양: $l$ = 0 s, 1 p, 2 d, 3 f</td></tr>
         <tr data-s="3"><td>자기 양자수 $m_l$</td><td>$-l, \\dots, 0, \\dots, +l$</td><td>방향 → 오비탈 $2l+1$ 개</td></tr>
-        <tr data-s="4"><td>스핀 양자수 $m_s$</td><td>$+\\tfrac12,\\ -\\tfrac12$</td><td>오비탈 하나에 전자 2개</td></tr></table></section>
+        <tr data-s="4"><td>스핀 자기 양자수 $m_s$</td><td>$+\\tfrac12,\\ -\\tfrac12$</td><td>오비탈 하나에 전자 2개</td></tr></table></section>
       <section class="card"><h3>전자 껍질과 오비탈의 수</h3><table class="cmp pt"><tr><th>껍질</th><th>$n$</th><th>오비탈</th><th>오비탈 수 $n^2$</th><th>최대 전자 수 $2n^2$</th></tr>
         <tr><td>K</td><td>1</td><td>1s</td><td>1</td><td>2</td></tr><tr><td>L</td><td>2</td><td>2s 2p</td><td>1 + 3 = 4</td><td>8</td></tr><tr><td>M</td><td>3</td><td>3s 3p 3d</td><td>1 + 3 + 5 = 9</td><td>18</td></tr><tr><td>N</td><td>4</td><td>4s 4p 4d 4f</td><td>16</td><td>32</td></tr></table></section>
       <section class="card"><h3>관련된 사실</h3>
@@ -1100,7 +1123,7 @@ const TABS = {
     ui: (t, i) => hlRows("rtab", NE.pick ? -1 : i, (s) => s),
     meter: (t) => { const s = st3(t); return ["홀전자", `${unpaired(boxes(counts(s.Z, s.exc)))}개`]; },
     panel: () => `<section class="card"><h2>전자 배치</h2>
-      <p>전자가 여럿인 원자에서 전자가 오비탈에 들어가는 규칙을 본다. 오른쪽 그림의 칸이 오비탈, 화살표가 전자(스핀 ↑, ↓)이다. 3D 화면은 전자 하나마다 800개의 점으로 찍은 전자 구름이다(크기는 슬레이터 규칙의 유효 핵전하로 계산).</p>${lg([[C.sh[0], "K 껍질 (n=1)"], [C.sh[1], "L (n=2)"], [C.sh[2], "M (n=3)"], [C.sh[3], "N (n=4)"], ["#ffd24a", "방금 들어간 전자"]])}</section>
+      <p>전자가 여럿인 원자에서 전자가 오비탈에 들어가는 규칙을 본다. 오른쪽 그림의 칸이 오비탈, 화살표가 전자(스핀 ↑, ↓)이다. 3D 화면은 전자 하나마다 800개의 점으로 찍은 전자 구름이다(껍질 사이의 크기 비는 슬레이터 규칙의 유효 핵전하로 계산하고, 가장 바깥 껍질이 화면에 맞도록 원소마다 확대·축소했다).</p>${lg([[C.sh[0], "K 껍질 (n=1)"], [C.sh[1], "L (n=2)"], [C.sh[2], "M (n=3)"], [C.sh[3], "N (n=4)"], ["#ffd24a", "방금 들어간 전자"]])}</section>
       <section class="card"><h3>원소 고르기</h3><div class="man el">${EL.map((s, i) => `<button type="button" data-z="${i + 1}">${s}${i === 23 || i === 28 ? "*" : ""}</button>`).join("")}</div><p style="font-size:12px;color:var(--dim)">* 쌓음 원리의 예외</p></section>
       <section class="card"><h3>오비탈의 에너지와 전자</h3><canvas id="graph" class="gr" width="500" height="470"></canvas></section>
       ${stagesCard()}
@@ -1121,7 +1144,7 @@ const TABS = {
     ui: (t, i) => hlRows("htab", i, (s) => s),
     meter: (t) => ["결합각", ["—", "—", "109.5°", "120°", "180°", t < 50 ? "107°" : "104.5°"][stageIdx(t)]],
     panel: () => `<section class="card"><h2>혼성 오비탈</h2>${ADV}
-      <p>1931년 폴링은 원자가 결합할 때 2s 와 2p 오비탈이 섞여 새 오비탈(<b>혼성 오비탈</b>)을 만든다고 설명했다. 이 탭의 모양은 탄소의 2s·2p 파동 함수를 실제로 더해서 그렸다(로브끼리 덮이지 않도록 확률 약 40% 경계면). 혼성 오비탈은 하나마다 다른 따뜻한 색으로 칠했다(큰 로브는 모두 ψ > 0).</p>${lg([[C.pos, "ψ > 0"], [C.neg, "ψ < 0"], [C.lp, "비공유 전자쌍"], [C.H, "수소"]])}</section>
+      <p>1931년 폴링은 원자가 결합할 때 2s 와 2p 오비탈이 섞여 새 오비탈(<b>혼성 오비탈</b>)을 만든다고 설명했다. 혼성 오비탈은 2s 와 2p 를 섞은 파동 함수의 <b>방향에 따른 크기</b>(각도 부분의 제곱)를 반지름으로 그린 교과서식 방향 그림이다(실제 경계면은 이보다 뭉툭해 로브끼리 많이 겹친다). 혼성 오비탈은 하나마다 다른 따뜻한 색으로 칠했다(큰 로브는 모두 ψ > 0).</p>${lg([[C.pos, "ψ > 0"], [C.neg, "ψ < 0"], [C.lp, "비공유 전자쌍"], [C.H, "수소"]])}</section>
       <section class="card"><h3>에너지 그림</h3><canvas id="graph" class="gr" width="500" height="470"></canvas></section>
       ${stagesCard()}
       <section class="card"><h3>혼성 오비탈의 종류</h3><table class="cmp" id="htab"><tr><th>혼성</th><th>섞인 오비탈</th><th>모양 · 결합각</th><th>예</th></tr>
@@ -1141,7 +1164,7 @@ const TABS = {
     ui: (t, i) => hlRows("btab", i, (s) => s),
     meter: (t) => ["결합", ["σ 1", "σ 1", "σ 4", "σ 5 + π 1", "σ 3 + π 2", "σ 12 + π 고리"][stageIdx(t)]],
     panel: () => `<section class="card"><h2>σ 결합과 π 결합</h2>${ADV}
-      <p>공유 결합은 두 원자의 오비탈이 <b>겹쳐서</b> 생긴다. 겹치는 방향에 따라 σ 결합과 π 결합으로 나눈다. 면은 두 원자의 오비탈을 더한 파동 함수(결합 오비탈)의 약 70% 경계이다(90% 면보다 안쪽이라 모양이 또렷하다).</p>${lg([[C.pos, "σ: ψ > 0"], [C.neg, "σ: ψ < 0"], ["#ffc94a", "π: ψ > 0"], ["#4fd1c5", "π: ψ < 0"]])}</section>
+      <p>공유 결합은 두 원자의 오비탈이 <b>겹쳐서</b> 생긴다. 겹치는 방향에 따라 σ 결합과 π 결합으로 나눈다. 면은 두 원자의 오비탈을 더한 파동 함수(결합 오비탈)의 50~70% 경계이다(90% 면보다 안쪽이라 모양이 또렷하다).</p>${lg([[C.pos, "σ: ψ > 0"], [C.neg, "σ: ψ < 0"], [PIP, "π: ψ > 0"], [PIN, "π: ψ < 0"]])}</section>
       <section class="card"><h3>그래프</h3><canvas id="graph" class="gr" width="500" height="430"></canvas></section>
       ${stagesCard()}
       <section class="card"><h3>σ 결합과 π 결합</h3><table class="cmp" id="btab"><tr><th></th><th>σ 결합</th><th>π 결합</th></tr>

@@ -64,6 +64,6 @@ function graphCloud(t, i) {
   if (i >= 4) { g.setLineDash([7, 6]); curve(g, (r) => 0.6 * Math.exp(-2 * r), 0, 5, A.X, A.Y, "#ff8a8a", 2.5, 200); g.strokeStyle = "#ffb347"; g.lineWidth = 2; g.beginPath(); g.moveTo(A.X(1), T); g.lineTo(A.X(1), Bm); g.stroke(); g.setLineDash([]); }
   g.font = `15px ${F}`;
   if (i >= 2) { g.fillStyle = "#ffd24a"; g.fillText("━ 이론: 4πr²|ψ|²", 14, 52); }
-  if (i >= 4) { g.fillStyle = "#ff8a8a"; g.fillText("┅ |ψ|² (한 점의 확률 밀도)", 170, 52); g.fillStyle = "#ffb347"; g.fillText("보어 반지름", A.X(1) + 6, T + 14); }
+  if (i >= 4) { g.fillStyle = "#ff8a8a"; g.fillText("┅ |ψ|² (한 점의 확률 밀도, 크기 맞춤)", 170, 52); g.fillStyle = "#ffb347"; g.fillText("보어 반지름", A.X(1) + 6, T + 14); }
   else { g.fillStyle = "rgba(127,231,255,.9)"; g.fillText(`■ 찍은 점 ${n.toLocaleString()}개`, i >= 2 ? 200 : 14, i >= 2 ? 52 : 52); }
 }

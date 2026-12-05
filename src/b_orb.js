@@ -34,12 +34,13 @@ const otxt = (n, k) => `${n}${SUBN[LK[k]]}` + ({ s: "", x: "x", y: "y", z: "z", 
 function termFn(T) {
   const Z = T.Z || 1, z15 = Math.pow(Z, 1.5) * (T.c ?? 1), at = T.at || [0, 0, 0], ax = at[0], ay = at[1], az = at[2];
   if (T.k === "pd") { const R = Rnl(T.n || 2, 1), d = T.d; return (x, y, z) => { x -= ax; y -= ay; z -= az; const r = Math.sqrt(x * x + y * y + z * z); return r < 1e-9 ? 0 : (z15 * R(Z * r) * YC.p * (x * d[0] + y * d[1] + z * d[2])) / r; }; }
-  const R = Rnl(T.n, LK[T.k]), sg = T.neg ? -1 : 1, k = T.k;
+  const R = Rnl(T.n, T.sto ? 1 : LK[T.k]), sg = T.neg ? -1 : 1, k = T.k;   // sto: 슬레이터형 2s (r·e^(−Zr/2), 지름 마디 없음) — 지름 함수가 2p 와 같다
   return (x, y, z) => { x -= ax; y -= ay; z -= az; const r = Math.sqrt(x * x + y * y + z * z); return sg * z15 * R(Z * r) * Ylm(k, x, y, z, r); };
 }
 function fieldFn(terms) { const fs = terms.map(termFn), m = fs.length; return (x, y, z) => { let s = 0; for (let i = 0; i < m; i++) s += fs[i](x, y, z); return s; }; }
 // 혼성 오비탈 = √(s 몫)·2s + √(p 몫)·2p(방향 d)
-const hyb = (fs, d, Z = 1, at = [0, 0, 0], c = 1) => [{ n: 2, k: "s", neg: true, Z, at, c: c * Math.sqrt(fs) }, { k: "pd", d, Z, at, c: c * Math.sqrt(1 - fs) }];
+// 2s 는 슬레이터형(유효 핵전하 Z 와 짝을 이루는 모형): 교과서의 눈물방울 모양 로브가 나온다
+const hyb = (fs, d, Z = 1, at = [0, 0, 0], c = 1) => [{ n: 2, k: "s", sto: true, Z, at, c: c * Math.sqrt(fs) }, { k: "pd", d, Z, at, c: c * Math.sqrt(1 - fs) }];
 // 오비탈의 크기: 지름 방향 확률이 99.8%가 되는 거리
 const EXT = {};
 function extOf(n, l) { const key = n * 10 + l; if (EXT[key]) return EXT[key]; const R = Rnl(n, l); let s = 0; const dr = 0.02, f = []; for (let r = 0; r < 90; r += dr) { s += r * r * R(r) ** 2 * dr; f.push(s); } let i = 0; while (f[i] < 0.998 * s) i++; return (EXT[key] = i * dr); }
